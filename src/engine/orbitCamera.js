@@ -24,8 +24,8 @@ const IDENTITY_Q = new THREE.Quaternion();
 
 const EYE_KM = 0.0017;          // Walking eye height 1.7 m (consistent with ship.js)
 const AUTO_TILT_MAX = 80 * DEG; // Near-surface auto-tilt cap (nadir -> near-horizon landing transition)
-// Maximum distance limit: 100,000 AU (outer Oort cloud boundary), 1 ly ~= 63,241 AU
-const MAX_DIST = 1.5e13;
+// Maximum distance limit: 8.0e14 km (~5.3 million AU, spanning out to view the entire Milky Way Galaxy)
+const MAX_DIST = 8.0e14;
 
 const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 
@@ -408,7 +408,9 @@ export class OrbitCamera {
       this.posKm[0] - from.posKm[0], this.posKm[1] - from.posKm[1], this.posKm[2] - from.posKm[2]
     );
     const dir0 = _v1.lengthSq() > 0 ? _v1.clone().normalize() : new THREE.Vector3(0, 0.3, 1).normalize();
-    _v2.set(-to.posKm[0], -to.posKm[1], -to.posKm[2]).normalize(); // Sun direction at target
+    _v2.set(-to.posKm[0], -to.posKm[1], -to.posKm[2]);
+    if (_v2.lengthSq() > 1e-6) _v2.normalize();
+    else _v2.set(0, 0.45, 0.89).normalize(); // Default elevated perspective for central bodies (Sun/Solar System)
     const dir1 = _v2.clone().addScaledVector(new THREE.Vector3(0, 1, 0), 0.45).normalize();
     // Duration: logarithmic distance scaling (~2s within local system, ~7s across heliosphere)
     let dur = THREE.MathUtils.clamp(1.6 + Math.log10(Math.max(sep + h0, 10) / 1e4) * 0.55, 1.8, 7);
@@ -635,6 +637,19 @@ export class OrbitCamera {
         target = Math.max(target, this.distTarget + f.radiusKm * 0.02);
       }
       this.distTarget = THREE.MathUtils.clamp(target, minD, MAX_DIST);
+      if (this.focusId === 'milkyway' && this.distTarget < 4.0e13 && zoomMul < 1) {
+        // Zooming in from Milky Way Galaxy into Orion Spur seamlessly opens the Solar System!
+        this.focusId = 'sun';
+        this.dist = 4.0e13;
+        this.distTarget = 3.5e10;
+        this.lat = 32 * DEG;
+      } else if ((this.focusId === 'sun' || this.focusId === 'earth') && this.distTarget > 6.0e13 && zoomMul > 1) {
+        // Zooming out beyond the outer Oort cloud seamlessly expands into the Milky Way Galaxy!
+        this.focusId = 'milkyway';
+        this.dist = 6.0e13;
+        this.distTarget = 4.2e14;
+        this.lat = 44 * DEG;
+      }
       this.dist += (this.distTarget - this.dist) * Math.min(dt * 7, 1);
     } else {
       this.distTarget = this.dist; // Freeze radial zoom channel
@@ -822,9 +837,13 @@ export class OrbitCamera {
     const lx = cx + (to.posKm[0] - cx) * sLook;
     const ly = cy + (to.posKm[1] - cy) * sLook;
     const lz = cz + (to.posKm[2] - cz) * sLook;
-    _v3.set(lx - this.posKm[0], ly - this.posKm[1], lz - this.posKm[2]).normalize();
-    // Up vector: world north -> target body north
-    _v2.set(0, 1, 0).lerp(_v1.set(0, 1, 0).applyQuaternion(to.quat), s).normalize();
+    const sight = new THREE.Vector3(lx - this.posKm[0], ly - this.posKm[1], lz - this.posKm[2]);
+    if (sight.lengthSq() > 1e-6) _v3.copy(sight).normalize();
+    else _v3.set(0, 0, -1);
+    // Up vector: world north -> target body north (guaranteed safe fallback if target lacks quat)
+    const targetQ = to.quat ?? IDENTITY_Q;
+    _v2.set(0, 1, 0).lerp(_v1.set(0, 1, 0).applyQuaternion(targetQ), s).normalize();
+    if (Math.abs(_v3.dot(_v2)) > 0.98) _v2.set(0, 0, 1);
     _m.lookAt(new THREE.Vector3(), _v3, _v2);
     this.quat.setFromRotationMatrix(_m);
 

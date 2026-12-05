@@ -83,7 +83,7 @@ export const BODIES = {
     // Composite cloud map provides realistic storm vortex features and high aesthetic balance.
     // Composite cloud map provides realistic storm vortex features and high aesthetic balance.
     textures: { map: 'earth_day.jpg', night: 'earth_night.jpg', clouds: 'earth_clouds.jpg' },
-    desc: 'The only world known to harbor life. 71% of its surface is liquid water, with a nitrogen-oxygen atmosphere and a large moon that steadies its axis. Your home.',
+    desc: 'The only world known to harbor life. 71% of its surface is liquid water, with a nitrogen-oxygen atmosphere and a large moon that steadies its axis. Nestled in the habitable zone of our Sun inside the Orion Spur of the Milky Way Galaxy (26,000 ly from Galactic Center). Verified from NASA JPL ephemerides and NASA Blue Marble / VIIRS Earth observation.',
   },
   mars: {
     id: 'mars', nameZh: 'Mars', nameEn: 'Mars', type: 'rocky', parent: 'sun',

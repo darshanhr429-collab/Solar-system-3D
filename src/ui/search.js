@@ -59,7 +59,7 @@ export class SearchUI {
 
     // Default empty query list: orbit lines toggle + popular destinations
     const showDefault = () => {
-      const hot = ['earth', 'moon', 'mars', 'jupiter', 'saturn', 'halley', 'voyager1', 'heliopause']
+      const hot = ['earth', 'india', 'moon', 'mars', 'jupiter', 'saturn', 'halley', 'voyager1', 'heliopause']
         .filter((id) => this.registry.has(id))
         .map((id) => ({ id }));
       items = [{ special: 'orbits' }, ...hot];
@@ -108,6 +108,7 @@ export class SearchUI {
 
     const PLANET_GROUP = t('grp.planet');
     const groups = [
+      { title: t('grp.cosmic') ?? '🌌 Cosmic Environment', filter: (e) => e.kind === 'region' && (e.id === 'milkyway' || e.id === 'solarsystem') },
       { title: t('grp.star'), filter: (e) => e.kind === 'star' },
       { title: PLANET_GROUP, filter: (e) => e.kind === 'planet' && e.phys?.type !== 'dwarf' },
       { title: t('grp.dwarf'), filter: (e) => e.kind === 'planet' && e.phys?.type === 'dwarf' },
@@ -115,9 +116,9 @@ export class SearchUI {
       { title: t('grp.comet'), filter: (e) => e.kind === 'comet' },
       { title: t('grp.tno'), filter: (e) => e.kind === 'tno' },
       { title: t('grp.asteroid'), filter: (e) => e.kind === 'asteroid' },
-      { title: t('grp.probe'), filter: (e) => e.kind === 'probe' },
+      { title: t('grp.probe'), filter: (e) => e.kind === 'probe' || e.kind === 'poi' },
       { title: t('grp.boundary'), filter: (e) => e.kind === 'boundary' },
-      { title: t('grp.region'), filter: (e) => e.kind === 'region' },
+      { title: t('grp.region'), filter: (e) => e.kind === 'region' && e.id !== 'milkyway' && e.id !== 'solarsystem' },
     ];
 
     const body = document.getElementById('dir-body');

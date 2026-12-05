@@ -42,28 +42,22 @@ const CLOUD_GLSL = /* glsl */ `
   // Refer to tools/audit-cloudab.mjs for visual reference.
   float cloudTau(vec3 cl) {
     float lum = clamp(dot(cl, vec3(0.34)), 0.0, 1.0);
-    return pow(lum, 4.5) * 2.0;
+    return pow(lum, 3.3) * 1.25;
   }
   // Vertical optical depth opacity (Beer-Lambert: never saturates, cirrus stays translucent)
   float cloudAlpha(vec3 cl) { return 1.0 - exp(-cloudTau(cl)); }
 
   /**
-   * Animated cloud sampling UV (rotation offset + perturbation).
+   * Animated cloud sampling UV (rotation offset + subtle curl).
    *
    * Perturbation noise must sample 3D direction vector to avoid anti-meridian seam.
-   * Prevents visible vertical seam across planet surface.
-   * ，。，
-   * （uv ）。
    */
   vec2 cloudUV(vec2 uv, float t) {
-    // SphereGeometry convention: u increases as longitude decreases.
-    //  (0.5 − u)·2π， v  (v − 0.5)·π 。
     vec2 ang = vec2((0.5 - uv.x) * 6.2831853, (uv.y - 0.5) * 3.14159265);
     vec3 dir = vec3(cos(ang.y) * cos(ang.x), sin(ang.y), cos(ang.y) * sin(ang.x));
-    float d = pnoise(dir * 8.0 + vec3(0.0, 0.0, t * 0.008));
-    // Negative rotation offset ensures eastward prograde cloud motion.
-    // ——，。
-    return uv + vec2(-t * 0.00002 + d * 0.008, d * 0.004);
+    float d = pnoise(dir * 10.0 + vec3(0.0, 0.0, t * 0.006));
+    // Gentle prograde cloud drift with micro-displacement that preserves full 8K/4K cloud sharpness
+    return uv + vec2(-t * 0.00002 + d * 0.0012, d * 0.0006);
   }
 `;
 
@@ -85,6 +79,8 @@ const BODY_ID_MAP = {
 const BODY_GRADE = {
   mercury: { grade: [0.40, 0.38, 0.36] },          // Albedo ~0.09, dark brownish-gray (MESSENGER)
   earth:   { grade: [1, 1, 1], sat: 1 },
+  // Moon: authentic lunar regolith gray reflectance (geometric albedo ~0.136), prevents overexposure and harsh glare when viewed from orbit or satellites
+  moon:    { grade: [0.82, 0.82, 0.84], sat: 0.85 },
   // Jupiter/Saturn: ACES desaturates bright highlights; compensation restores golden hues.
   //  sat ****（/），
   // " R−B "，。
@@ -131,7 +127,7 @@ export const TEXTURE_LIN_MEAN = {
   'enceladus.jpg': 0.1363, 'mimas.jpg': 0.1653, 'tethys.jpg': 0.1887, 'dione.jpg': 0.2106,
   'rhea.jpg': 0.1709, 'iapetus.jpg': 0.2244, 'titan.jpg': 0.2477, 'charon.jpg': 0.1664,
   'europa.png': 0.5171, 'io.jpg': 0.2872, 'callisto.jpg': 0.1669, 'ganymede.jpg': 0.2076,
-  'moon.jpg': 0.3026, 'mercury.jpg': 0.2277, 'mars.jpg': 0.2186, 'earth_day.jpg': 0.1958,
+  'moon.jpg': 0.3026, 'mercury.jpg': 0.2277, 'mars.jpg': 0.2186, 'earth_day.jpg': 0.1318,
   'pluto.jpg': 0.3975, 'jupiter.jpg': 0.3613, 'saturn.jpg': 0.5440, 'uranus.jpg': 0.5505,
   'neptune.jpg': 0.1010, 'triton.jpg': 0.3096, 'venus_atmosphere.jpg': 0.5543,
 };
@@ -417,12 +413,10 @@ ${CLOUD_GLSL}
               float t3 = pnoise(p * 1200.0) * smoothstep(0.35, 0.9, app);
               // （3R  app=0.33  fade =1， 0.22 
               // ，），。
-              albedo *= 1.0 + fade * uDetailAmp
+              float landMask = uBodyId == 3 ? 1.0 - smoothstep(0.02, 0.12, albedo.b - max(albedo.r, albedo.g * 0.9)) : 1.0;
+              albedo *= 1.0 + fade * uDetailAmp * landMask
                       * ((t1 - 0.5) * 0.13 + (t2 - 0.5) * 0.075 + (t3 - 0.5) * 0.035);
-              // ===  ===
-              // ****，——
-              // ""，（/，）。
-              // ， fade 。
+              // Apply surface micro-relief normal perturbation to continents (keep oceans smooth)
               {
                 vec3 pn = vObjPos / uRadius;
                 float k = 64.0;
@@ -432,7 +426,7 @@ ${CLOUD_GLSL}
                   pnoise(pn * k + vec3(e, 0, 0)) - f0,
                   pnoise(pn * k + vec3(0, e, 0)) - f0,
                   pnoise(pn * k + vec3(0, 0, e)) - f0);
-                n = normalize(n + g * (1.6 * fade * uDetailScaleN));
+                n = normalize(n + g * (1.6 * fade * uDetailScaleN * landMask));
               }
             }
           }
@@ -503,6 +497,22 @@ ${CLOUD_GLSL}
             albedo = mix(albedo, vec3(0.92, 0.94, 0.99), cap * 0.55);
           }
         }
+        // Subtle crisp Earth continental/topographic micro-relief for all tiers when close
+        if (uBodyId == 3) {
+          float fadeClose = smoothstep(0.05, 0.35, app);
+          if (fadeClose > 0.001) {
+            float landM = 1.0 - smoothstep(0.02, 0.12, albedo.b - max(albedo.r, albedo.g * 0.9));
+            float lumE = dot(albedo, vec3(0.299, 0.587, 0.114));
+            vec3 dPx = dFdx(vPosW);
+            vec3 dPy = dFdy(vPosW);
+            float dLx = dFdx(lumE);
+            float dLy = dFdy(lumE);
+            float pxLen = max(length(dPx), 1e-4);
+            float pyLen = max(length(dPy), 1e-4);
+            vec3 surfGrad = normalize(dPx) * (dLx / pxLen) + normalize(dPy) * (dLy / pyLen);
+            n = normalize(n - surfGrad * (10.0 * fadeClose * landM));
+          }
+        }
         // （；BODY_GRADE ）
         // （DISPLAY_GRADE）：，
         albedo *= uGrade;
@@ -512,12 +522,9 @@ ${CLOUD_GLSL}
         // ；（Blue Marble/）
         if (uBodyId == 3) {
           float om = clamp((albedo.b - max(albedo.r, albedo.g * 0.9)) * 6.0, 0.0, 1.0);
-          // ：/""（），
-          // ， 24%。""
-          // —— 0.7–0.9， 0.03–0.06，。
           float lum3 = dot(albedo, vec3(0.3333));
           om *= 1.0 - smoothstep(0.42, 0.68, lum3);
-          albedo *= mix(vec3(1.0), vec3(0.52, 0.60, 0.86), om * 0.8);
+          albedo *= mix(vec3(1.0), vec3(0.76, 0.84, 0.98), om * 0.50);
         }
         // ：（2013 ），+ACES 
         // ；（2017+ ）。
@@ -589,7 +596,7 @@ ${CLOUD_GLSL}
           float H1 = (1.0 + 2.0 * mu)  / (1.0 + 2.0 * mu  * sq);
           float r = (uW / 12.566370614) * (mu0 / max(mu0 + mu, 1e-4))
                   * ((1.0 + B) * P + H0 * H1 - 1.0);
-          shade = clamp(r * 3.14159265 / max(uW, 1e-3), 0.0, 4.0);
+          shade = clamp(r * 3.14159265 / max(uW, 1e-3), 0.0, 2.2);
         // （ hapkeDiskMean）： Hapke ，
         // 、。
         shade *= uHapkeNorm;
@@ -663,21 +670,18 @@ ${CLOUD_GLSL}
         }
         if (uHasNight == 1) {
           vec3 city = texture2D(uNight, vUv).rgb;
-          // City lights: 3.0x gain + warm color temperature matching ISS photography
-        vec3 cityGlow = city * vec3(1.12, 1.0, 0.82);
-        col += cityGlow * (1.0 - day) * 3.0;
+          // City lights: crisp NASA Black Marble glow matching ISS night photography
+          vec3 cityGlow = pow(max(city, vec3(0.0)), vec3(1.15)) * vec3(1.12, 0.96, 0.78);
+          col += cityGlow * (1.0 - day) * 2.2;
         }
         if (uOcean == 1) {
-          // Ocean-land mask uses smoothstep for realistic coastlines：
-          // 0/1 （）。 0.02–0.12 ，
-          // 。
+          // Ocean-land mask uses smoothstep for realistic coastlines
           float oceanMask = smoothstep(0.02, 0.12, albedo.b - max(albedo.r, albedo.g * 0.9));
           vec3 v = normalize(cameraPosition - vPosW);
           vec3 h = normalize(uSunDir + v);
-          // Solar specular glint: compact specular highlight across open waters（ ~3° ），
-          //  90 （），1.6 
-          float spec = pow(max(dot(n, h), 0.0), 340.0);
-          col += vec3(1.0, 0.97, 0.9) * spec * oceanMask * uSunI * max(ndl, 0.0) * 1.1;
+          // Tight natural ocean sunglint (no giant blurry white hotspot; attenuated under clouds)
+          float spec = pow(max(dot(n, h), 0.0), 620.0);
+          col += vec3(1.0, 0.97, 0.92) * spec * oceanMask * uSunI * max(ndl, 0.0) * 0.30 * cloudShadow;
         }
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -715,6 +719,7 @@ export function createCloudMaterial(cloudTex, opts = {}) {
     // Inverse rotation (world -> body-fixed) for stable cloud UVs，
     // latLonOf ； builder  mesh.quaternion 。
     uBodyInv: { value: new THREE.Matrix3() },
+    uCloudFade: { value: 1.0 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms,
@@ -759,6 +764,7 @@ export function createCloudMaterial(cloudTex, opts = {}) {
       uniform int uLightSteps;
       uniform float uCameraInside;  // Camera inside cloud shell (determines front/back face retention)
       uniform mat3 uBodyInv;        // World -> body-fixed coordinate transformation matrix
+      uniform float uCloudFade;     // Smoothly fades clouds when high-res map tiles are active
       varying vec2 vUv;
       varying vec3 vNormalW;
       varying vec3 vPosW;
@@ -896,16 +902,9 @@ ${CLOUD_GLSL}
         // 。
         // ****， premultipliedAlpha 。
         if (uVolumetric == 0) {
-          // Single sample integrates full vertical optical depth
-          // —— cloudAlpha（Beer–Lambert） cloudDensity。
-          //  hFrac=0.5  alpha ，，
-          // ，，。
           vec2 luv = cloudUV(latLonOf(ro + rd * tEnter), uTime);
-          // Cloud shell uses alpha blending——
-          // （）。
-          //  0.65，""，。
-          float alpha = cloudAlpha(textureGrad(uMap, luv, gX, gY).rgb) * mix(0.42, 1.0, dayF) * 0.65;
-          vec3 col = vec3(max(dot(n, L), 0.0)) * uSunI + nightTint;
+          float alpha = cloudAlpha(textureGrad(uMap, luv, gX, gY).rgb) * mix(0.40, 1.0, dayF) * 0.85 * uCloudFade;
+          vec3 col = (vec3(max(dot(n, L), 0.0)) * uSunI * 1.05 + nightTint) * uCloudFade;
           gl_FragColor = vec4(col * alpha, alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -953,7 +952,7 @@ ${CLOUD_GLSL}
           if (T < 0.01) break;
         }
         acc += nightTint * (1.0 - T);
-        gl_FragColor = vec4(acc, 1.0 - T);
+        gl_FragColor = vec4(acc * uCloudFade, (1.0 - T) * uCloudFade);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }

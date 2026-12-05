@@ -31,6 +31,7 @@ import { createSmallBodies } from './scene/smallBodies.js';
 import { createTNOScene } from './scene/tnoScene.js';
 import { createComets } from './scene/comets.js';
 import { createHeliosphere, VOYAGERS, voyagerPosition } from './scene/heliosphere.js';
+import { createMilkyWayGalaxy } from './scene/milkyWayGalaxy.js';
 import { TerrainManager } from './scene/terrain.js';
 import { Labels } from './ui/labels.js';
 import { HUD, targetInfo } from './ui/hud.js';
@@ -61,6 +62,8 @@ import { REAL_ASTEROIDS_ORBITS, getAsteroidEclipticPosition, createEyesModel } f
 import { createEphemerisLoader } from './engine/ephemerisLoader.js';
 import { createCameraFeel } from './engine/cameraFeel.js';
 import { bootstrapRenderer } from './engine/rendererBootstrap.js';
+import { createEarthMapOverlay } from './scene/earthMapOverlay.js';
+import { initStartPortal } from './ui/startPortal.js';
 
 const renderBoot = await bootstrapRenderer({
   canvas: document.getElementById('app'), create: options => new THREE.WebGLRenderer(options),
@@ -126,7 +129,7 @@ scene.fog = new THREE.FogExp2(0x000000, 0); // （ fog:true ）
   envTex.dispose(); pmrem.dispose();
 }
 // R11：far  ~106 ly  3D （）+ （100000 AU=1.58 ly）
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 5e-7, 1e15);
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 5e-7, 2.5e15);
 scene.add(camera);
 // （ scene/cockpit.js）。
 //
@@ -187,14 +190,13 @@ composer.addPass(new RenderPass(scene, camera));
 // /， radius 。
 const bloomPass = (QUALITY.tier === 'high' || QUALITY.tier === 'low')
   ? new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight),
-      QUALITY.tier === 'high' ? 0.22 : 0.16,   // strength：
-      QUALITY.tier === 'high' ? 0.14 : 0.12,   // radius：
-      1.05)                                     // threshold（HDR ）
+      QUALITY.tier === 'high' ? 0.14 : 0.10,   // strength: gentle glow so Earth oceans & clouds stay razor-sharp
+      0.10,                                     // radius: tight halo
+      1.38)                                     // threshold (HDR): only intense solar & specular peaks bloom
   : null;
 if (bloomPass) composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
-const fxaaPass = QUALITY.tier === 'low' ? new ShaderPass(FXAAShader) : null;
-if (fxaaPass) composer.addPass(fxaaPass);
+const fxaaPass = null; // Disable FXAA post-blur so NASA Earth coastlines & catalog stars remain razor-sharp
 composer.setPixelRatio(renderer.getPixelRatio());
 function syncRenderResolution() {
   composer.setPixelRatio(renderer.getPixelRatio());
@@ -230,7 +232,7 @@ const orbitCam = new OrbitCamera(camera);
 const simClock = new SimClock();
 const clock = new THREE.Clock();
 
-let builder, comets, labels, searchUI, touchControls, sky, belts, oortCloud, tnoScene, smallBodies;
+let builder, comets, labels, searchUI, touchControls, sky, belts, beltGuides, regionAnchors, oortCloud, tnoScene, smallBodies, milkyWay, btnGalaxy, btnSolar, btnEarth;
 let appMode = 'orbit'; // orbit | fly | walk
 const registry = new Map();
 let selectedId = null;
@@ -249,7 +251,8 @@ const LABEL_CLICK_WINDOW = 250;
 
 // （#3-#55 ）
 let audioEngine, compass, scaleRef, bookmarks, tourSystem, narrator, teacherToolkit, eclipseSystem, webxr;
-let apolloLandmarks, roverSites, earthSatellites, nasaNewsUI, userGuideUI;
+let apolloLandmarks, roverSites, earthSatellites, earthMapOverlay, earthMapBar, indiaDevBadge, nasaNewsUI, userGuideUI;
+let earthMapState = { mode: 'auto', effectiveLayer: 'space', active: false, alpha: 0, zoomZ: 0, latDeg: 0, lonDeg: 0, altKm: 20000 };
 
 init();
 
@@ -277,8 +280,68 @@ async function init() {
   scene.add(belts);
   world.register(new Float64Array(3), belts);
 
+  // Delicate NASA zone boundary arcs for Asteroid Belt (2.1–3.3 AU) & Kuiper Belt (30–50 AU)
+  const makeZoneRing = (rAU, col, op) => {
+    const segs = 128, pts = [], r = rAU * KM_PER_AU;
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      pts.push(r * Math.cos(a), 0, r * Math.sin(a));
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({
+      color: col, transparent: true, opacity: op, depthWrite: false, fog: false, toneMapped: false,
+    }));
+    line.frustumCulled = false;
+    line.userData.baseOpacity = op;
+    return line;
+  };
+  beltGuides = {
+    mainInner: makeZoneRing(2.10, 0xc49a6c, 0.14),
+    mainOuter: makeZoneRing(3.30, 0xc49a6c, 0.14),
+    kuiperInner: makeZoneRing(30.0, 0x64a2d8, 0.14),
+    kuiperOuter: makeZoneRing(50.0, 0x64a2d8, 0.16),
+    group: new THREE.Group(),
+    update(dSunAU, vis) {
+      this.group.visible = vis;
+      if (!vis) return;
+      const mf = dSunAU < 1.2 ? 0 : dSunAU < 2.2 ? (dSunAU - 1.2) : dSunAU < 28 ? 1.0 : Math.max(0, 1.0 - (dSunAU - 28) / 35);
+      const kf = dSunAU < 6 ? 0 : dSunAU < 16 ? (dSunAU - 6) / 10 : dSunAU < 400 ? 1.0 : Math.max(0, 1.0 - (dSunAU - 400) / 800);
+      for (const l of [this.mainInner, this.mainOuter]) {
+        l.visible = mf > 0.01;
+        if (l.visible) l.material.opacity = l.userData.baseOpacity * mf;
+      }
+      for (const l of [this.kuiperInner, this.kuiperOuter]) {
+        l.visible = kf > 0.01;
+        if (l.visible) l.material.opacity = l.userData.baseOpacity * kf;
+      }
+    },
+  };
+  beltGuides.group.add(beltGuides.mainInner, beltGuides.mainOuter, beltGuides.kuiperInner, beltGuides.kuiperOuter);
+  beltGuides.group.frustumCulled = false;
+  scene.add(beltGuides.group);
+  world.register(new Float64Array(3), beltGuides.group);
+
+  // Representative 3D label anchors for extended belts/clouds so labels never collapse onto Sun center
+  const makeAnchor = (xAU = 0, yAU = 0, zAU = 0) => {
+    const posKm = new Float64Array([xAU * KM_PER_AU, yAU * KM_PER_AU, zAU * KM_PER_AU]);
+    const obj = new THREE.Group();
+    scene.add(obj);
+    world.register(posKm, obj);
+    return { posKm, obj };
+  };
+  regionAnchors = {
+    asteroidbelt: makeAnchor(-2.75 * 0.72, 0.08, -2.75 * 0.69),
+    trojanL4: makeAnchor(5.2 * 0.5, 0, -5.2 * 0.866),
+    trojanL5: makeAnchor(5.2 * 0.5, 0, 5.2 * 0.866),
+    kuiperbelt: makeAnchor(-42 * 0.72, 1.5, -42 * 0.69),
+    hillscloud: makeAnchor(-17500, 6500, -4500),
+    oortcloud: makeAnchor(-56000, 48000, -34000),
+  };
+
   // （JPL SBDB ，， scene/smallBodies.js）
   smallBodies = createSmallBodies();
+  smallBodies.group.traverse((o) => { if (o.material) o.material.toneMapped = false; });
   scene.add(smallBodies.group);
   world.register(new Float64Array(3), smallBodies.group);
 
@@ -289,8 +352,17 @@ async function init() {
   const helio = createHeliosphere();
   scene.add(helio);
   world.register(new Float64Array(3), helio);
+
+  // 3D Procedural Milky Way Galaxy (100,000 light-years, 192,000+ stars, 4 spiral arms, Sgr A* core, and neighboring galaxies)
+  milkyWay = createMilkyWayGalaxy();
+  milkyWay.group.visible = true;
+  scene.add(milkyWay.group);
+  world.register(new Float64Array(3), milkyWay.group);
   comets = createComets(world);
-  for (const e of comets.entries) scene.add(e.group);
+  for (const e of comets.entries) {
+    e.group.traverse((o) => { if (o.material) o.material.toneMapped = false; });
+    scene.add(e.group);
+  }
 
   // （#30, #31：3D  + ）
   for (const vg of VOYAGERS) {
@@ -417,7 +489,22 @@ async function init() {
     }
   });
 
-  document.getElementById('start-btn').addEventListener('click', () => hud.hideStart());
+  const startPortal = initStartPortal({
+    onLaunch: (targetId) => {
+      startPortal.stop();
+      hud.hideStart();
+      if (targetId && targetId !== 'earth') flyTo(targetId);
+    },
+    onEnterFreeFlight: () => {
+      startPortal.stop();
+      hud.hideStart();
+      if (appMode !== 'fly') switchToFly();
+    },
+  });
+  document.getElementById('start-btn').addEventListener('click', () => {
+    startPortal.stop();
+    hud.hideStart();
+  });
   let downX = 0, downY = 0;
   canvas.addEventListener('mousedown', (e) => { downX = e.clientX; downY = e.clientY; });
   canvas.addEventListener('click', (e) => {
@@ -441,6 +528,7 @@ async function init() {
   };
   window.addEventListener('resize', onResize);
   hud.loadingDone();
+  startPortal.enableMissions();
 
   // ── （#3-#55 ）──────────────────────────────
   // （#4, #32）：，
@@ -501,7 +589,36 @@ async function init() {
   try {
     const earthBody = builder.bodies.get('earth');
     earthSatellites = createEarthSatellites(scene, world, earthBody?.group);
-  } catch (e) { console.error('[Earth satellites]', e); }
+    earthSatellites.update(simClock.jdTT, earthBody?.posKm);
+    const issReg = registry.get('iss');
+    if (issReg) issReg.posKm = earthSatellites.featured.iss.absPosKm;
+    const hstReg = registry.get('hubble');
+    if (hstReg) hstReg.posKm = earthSatellites.featured.hubble.absPosKm;
+    if (earthBody?.mesh) {
+      earthMapOverlay = createEarthMapOverlay(earthBody.mesh, terrainMgr, renderer);
+    }
+  } catch (e) { console.error('[Earth satellites / map overlay]', e); }
+  try {
+    earthMapBar = document.getElementById('earth-map-bar');
+    indiaDevBadge = document.getElementById('india-dev-badge');
+    if (earthMapBar && earthMapOverlay) {
+      earthMapBar.querySelectorAll('.map-view-btn[data-map-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextMode = btn.getAttribute('data-map-mode');
+          earthMapOverlay.setMode(nextMode);
+          earthMapBar.querySelectorAll('.map-view-btn[data-map-mode]').forEach((b) => {
+            b.classList.toggle('active', b === btn);
+          });
+          if (nextMode !== 'space' && nextMode !== 'auto' && orbitCam.focusId !== 'earth') {
+            flyTo('earth');
+          }
+        });
+      });
+      document.getElementById('btn-fly-india')?.addEventListener('click', () => {
+        flyTo('india');
+      });
+    }
+  } catch (e) { console.error('[Earth Map Bar]', e); }
   try {
     nasaNewsUI = setupNasaNewsUI({
       flyTo: (id) => flyTo(id),
@@ -613,6 +730,15 @@ async function init() {
     }
   });
 
+  // Cosmic Scale Navigator for students & educators:
+  // [🌌 Milky Way Galaxy] ⟷ [☀️ Solar System] ⟷ [🌍 Earth & Moon]
+  btnGalaxy = document.getElementById('btn-scale-galaxy');
+  btnSolar = document.getElementById('btn-scale-solar');
+  btnEarth = document.getElementById('btn-scale-earth');
+  btnGalaxy?.addEventListener('click', () => flyTo('milkyway'));
+  btnSolar?.addEventListener('click', () => flyTo('solarsystem'));
+  btnEarth?.addEventListener('click', () => flyTo('earth'));
+
   // I-15：Classroom ?tour= URL parameter handling
   // ，（）。
   try {
@@ -623,7 +749,7 @@ async function init() {
     }
   } catch { /* Non-browser location environment */ }
 
-  window.__game = { get __nearest() { return nearestCache; }, ship, simClock, overlayScene, overlayCam, cockpit, shipModel, select, flyTo, orbitCam, orbitEnv, builder, registry, input, terrainMgr, camera, getMode: () => appMode, setOrbitLinesVisible: (v) => { orbitLinesOn = v; }, audioEngine, compass, scaleRef, bookmarks, tourSystem, narrator, teacherToolkit, eclipseSystem, webxr, smallBodies, quality: QUALITY, ephemerisLoader, renderer, composer, apolloLandmarks, roverSites, earthSatellites, nasaNewsUI, userGuideUI, sky, labels, tnoScene, comets, oortCloud };
+  window.__game = { get __nearest() { return nearestCache; }, ship, simClock, overlayScene, overlayCam, cockpit, shipModel, select, flyTo, orbitCam, orbitEnv, builder, registry, input, terrainMgr, camera, getMode: () => appMode, setOrbitLinesVisible: (v) => { orbitLinesOn = v; }, audioEngine, compass, scaleRef, bookmarks, tourSystem, narrator, teacherToolkit, eclipseSystem, webxr, smallBodies, quality: QUALITY, ephemerisLoader, renderer, composer, apolloLandmarks, roverSites, earthSatellites, earthMapOverlay, nasaNewsUI, userGuideUI, sky, labels, tnoScene, comets, oortCloud, milkyWay };
   renderer.setAnimationLoop(loop);
 
   // ── ：// ──
@@ -697,24 +823,34 @@ function buildRegistry() {
   // radiusKm （dist < radiusKm×1.6 ）：，
   // 、，。
   registry.set('asteroidbelt', {
-    nameZh: 'Asteroid Belt', nameEn: 'Asteroid Belt', kind: 'region',
-    desc: 'Main Asteroid Belt (2.1–3.4 AU): Circumstellar disk between Mars and Jupiter containing millions of rocky bodies. Dominated by C-type (75%), S-type (17%), and metallic M-type asteroids, carved by Kirkwood Gaps and home to dwarf planet Ceres, protoplanet Vesta, and metallic world Psyche.',
-    phys: { radiusKm: 2 * KM_PER_AU }, posKm: new Float64Array(3), relObj: belts, viewDist: 5.5 * KM_PER_AU,
+    nameZh: 'Asteroid Belt', nameEn: 'Asteroid Belt (2.1–3.4 AU)', kind: 'region',
+    desc: 'Main Asteroid Belt (2.1–3.4 AU): Circumstellar disk between Mars and Jupiter containing millions of rocky bodies. Dominated by C-type (75%), S-type (17%), and metallic M-type asteroids, sculpted by Kirkwood Gaps and home to dwarf planet Ceres, protoplanet Vesta, and metallic world Psyche.',
+    phys: { radiusKm: 1.5 * KM_PER_AU }, minDistKm: 0.4 * KM_PER_AU, posKm: new Float64Array(3), relObj: belts, labelObj: regionAnchors.asteroidbelt.obj, viewDist: 6.8 * KM_PER_AU,
   });
   registry.set('jupitertrojans', {
-    nameZh: 'Jupiter Trojans', nameEn: 'Jupiter Trojans', kind: 'region',
-    desc: 'Jupiter Trojan Asteroids (~5.2 AU): Massive primordial swarms sharing Jupiter’s orbit at the Sun-Jupiter L4 (Greek Camp) and L5 (Trojan Camp) Lagrange points. Rich in organic tholins, actively explored by NASA’s Lucy spacecraft.',
-    phys: { radiusKm: 0.8 * KM_PER_AU }, posKm: new Float64Array(3), relObj: belts, viewDist: 6.0 * KM_PER_AU,
+    nameZh: 'Jupiter Trojans', nameEn: 'L4 Greek Camp · Jupiter Trojans', kind: 'region',
+    desc: 'Jupiter Trojan Asteroids (~5.2 AU): Primordial dark-red D/P-type swarms sharing Jupiter’s orbit at the Sun–Jupiter L4 (Greek Camp, +60° leading) and L5 (Trojan Camp, −60° trailing) Lagrange points, actively studied by NASA’s Lucy mission.',
+    phys: { radiusKm: 0.8 * KM_PER_AU }, minDistKm: 0.4 * KM_PER_AU, posKm: new Float64Array(3), relObj: belts, labelObj: regionAnchors.trojanL4.obj, viewDist: 14.5 * KM_PER_AU,
   });
   registry.set('kuiperbelt', {
-    nameZh: 'Kuiper Belt', nameEn: 'Kuiper Belt', kind: 'region',
-    desc: 'Kuiper Belt (30–50 AU): A disc of icy bodies beyond Neptune\'s orbit, home to dwarf planets such as Pluto and Haumea.',
-    phys: { radiusKm: 40 * KM_PER_AU }, posKm: new Float64Array(3), relObj: belts, viewDist: 75 * KM_PER_AU,
+    nameZh: 'Kuiper Belt', nameEn: 'Kuiper Belt (30–50 AU)', kind: 'region',
+    desc: 'Kuiper Belt (30–50 AU): Vast circumstellar icy disk beyond Neptune extending to the 50 AU Kuiper Cliff. Contains 3:2 resonant Plutinos (Pluto, Orcus), reddish Cold Classical KBOs like Arrokoth visited by NASA’s New Horizons, plus Haumea, Makemake, and Quaoar.',
+    phys: { radiusKm: 18 * KM_PER_AU }, minDistKm: 4 * KM_PER_AU, posKm: new Float64Array(3), relObj: belts, labelObj: regionAnchors.kuiperbelt.obj, viewDist: 92 * KM_PER_AU,
   });
   registry.set('oortcloud', {
-    nameZh: 'Oort Cloud', nameEn: 'Oort Cloud', kind: 'region',
-    desc: 'Oort Cloud (2,000–100,000 AU): The outermost cometary reservoir of billions of icy planetesimals extending up to nearly a light-year into deep space. Consists of the inner Hills Cloud torus and outer isotropic sphere.',
-    phys: { radiusKm: 200 * KM_PER_AU }, posKm: new Float64Array(3), relObj: oortCloud.group, viewDist: 6000 * KM_PER_AU,
+    nameZh: 'Oort Cloud', nameEn: 'Oort Cloud (2k–100k AU)', kind: 'region',
+    desc: 'Oort Cloud (2,000–100,000 AU): Colossal icy cometary shell enveloping the Solar System out to ~1.6 light-years — birthplace of long-period comets. Structured into the flattened inner Hills Cloud torus (2,000–20,000 AU) and spherical outer Oort shell (20,000–100,000 AU).',
+    phys: { radiusKm: 180 * KM_PER_AU }, minDistKm: 5 * KM_PER_AU, posKm: new Float64Array(3), relObj: oortCloud.group, labelObj: regionAnchors.oortcloud.obj, viewDist: 175000 * KM_PER_AU,
+  });
+  registry.set('milkyway', {
+    nameZh: 'Milky Way Galaxy', nameEn: 'Milky Way Galaxy', kind: 'region',
+    desc: 'The Milky Way Galaxy: Barred spiral galaxy containing over 100–400 billion stars spanning 100,000 light-years. Features 4 major spiral arms, central bulge with Sagittarius A*, and our Sun embedded inside the Orion Spur.',
+    phys: { radiusKm: 1.9e14 }, posKm: milkyWay?.corePosKm ?? new Float64Array(3), relObj: milkyWay?.group, viewDist: 4.8e14,
+  });
+  registry.set('solarsystem', {
+    nameZh: 'Solar System', nameEn: 'Solar System (Our Home)', kind: 'region',
+    desc: 'The Solar System: Gravitationally bound planetary system located in the Orion Spur of the Milky Way Galaxy, 26,000 light-years from the Galactic Center. Comprises our Sun, 8 major planets, the asteroid belt, Kuiper belt, and the spherical Oort cloud.',
+    phys: { radiusKm: 1.5e13 }, posKm: new Float64Array(3), relObj: builder.sunEntry?.group, viewDist: 3.5e10,
   });
 
   // Lunar Expeditions & Equipment Landmarks
@@ -758,29 +894,38 @@ function buildRegistry() {
   registry.set('iss', {
     nameZh: 'ISS', nameEn: 'International Space Station', kind: 'probe',
     desc: 'Modular orbital microgravity laboratory at ~415 km altitude, orbiting at 7.66 km/s.',
-    phys: { radiusKm: 0.05 },
+    phys: { radiusKm: 1.0 },
     parentId: 'earth',
-    posKm: earthPos,
+    posKm: earthSatellites?.featured?.iss?.absPosKm ?? earthPos,
     relObj: earthGroup,
-    viewDist: 6800,
+    viewDist: 4.5,
   });
   registry.set('hubble', {
     nameZh: 'Hubble', nameEn: 'Hubble Space Telescope', kind: 'probe',
     desc: 'Pioneering space telescope at ~540 km altitude in low Earth orbit.',
-    phys: { radiusKm: 0.01 },
+    phys: { radiusKm: 0.6 },
     parentId: 'earth',
-    posKm: earthPos,
+    posKm: earthSatellites?.featured?.hubble?.absPosKm ?? earthPos,
     relObj: earthGroup,
-    viewDist: 6950,
+    viewDist: 3.0,
   });
   registry.set('satellites', {
-    nameZh: 'Earth Satellites', nameEn: 'Earth Satellites (10,000+ Swarm)', kind: 'region',
+    nameZh: 'Earth Satellites', nameEn: 'Earth Satellites (10,000+ Swarm)', kind: 'probe',
     desc: 'Humanity\'s orbital network: over 10,240 active satellites across LEO, MEO, and GEO belts.',
-    phys: { radiusKm: 42164 },
+    phys: { radiusKm: 1.5 },
     parentId: 'earth',
     posKm: earthPos,
     relObj: earthGroup,
     viewDist: 70000,
+  });
+  registry.set('india', {
+    nameZh: 'India', nameEn: 'India — India fully developed.', kind: 'poi',
+    desc: 'India (20.59° N, 78.96° E) — India fully developed. A thriving global leader in spaceflight (ISRO Chandrayaan-3, Aditya-L1, Gaganyaan), science, digital public infrastructure, and modern cities.',
+    phys: { radiusKm: 1.0 },
+    parentId: 'earth',
+    posKm: earthPos,
+    relObj: earthGroup,
+    viewDist: 9600,
   });
 
   // NASA's Eyes Real Asteroids & Comets
@@ -841,39 +986,95 @@ function setupLabels() {
   // ：（，/PageUpDown ）；
   // 。，
   //  fromId 。
+  // Companion visual markers map clicks cleanly to their parent region focus
+  const labelTargetMap = {
+    l5trojan_marker: 'jupitertrojans',
+    hillscloud_marker: 'oortcloud',
+    india_hub_delhi: 'india',
+    india_hub_mumbai: 'india',
+    india_hub_bengaluru: 'india',
+    india_hub_chennai: 'india',
+    india_hub_kolkata: 'india',
+    india_hub_hyderabad: 'india',
+    india_hub_sriharikota: 'india',
+  };
   labels.onSelect = (id) => {
-    // （/），——。
-    if (appMode === 'orbit' && !orbitCam.flight && !id.startsWith('star_') &&
-        registry.get(id)?.kind !== 'region') {
-      if (!labelClickTimer || lastLabelClickId !== id) {
+    const actualId = labelTargetMap[id] ?? id;
+    if (appMode === 'orbit' && !orbitCam.flight && !actualId.startsWith('star_') &&
+        registry.get(actualId)?.kind !== 'region') {
+      if (!labelClickTimer || lastLabelClickId !== actualId) {
         lastLabelClickFocus = orbitCam.focusId;
       }
-      lastLabelClickId = id;
+      lastLabelClickId = actualId;
       clearTimeout(labelClickTimer);
       labelClickTimer = setTimeout(() => { labelClickTimer = null; lastLabelClickId = null; }, LABEL_CLICK_WINDOW);
-      if (id !== orbitCam.focusId) {
-        orbitCam.setPendingFocus(id);
+      if (actualId !== orbitCam.focusId) {
+        orbitCam.setPendingFocus(actualId);
         focusTipUntil = performance.now() + 2600;
       }
     }
-    select(id);
+    select(actualId);
   };
   labels.onFlyTo = (id) => {
+    const actualId = labelTargetMap[id] ?? id;
     clearTimeout(labelClickTimer);
     labelClickTimer = null;
     lastLabelClickId = null;
     const fromId = appMode === 'orbit' ? (lastLabelClickFocus ?? orbitCam.focusId) : null;
-    flyTo(id, fromId);
+    flyTo(actualId, fromId);
   };
   for (const [id, t] of registry) {
+    if (id === 'india') continue; // Placed below at live Earth geographic coordinates
     labels.add({
       id, name: bodyName(t),
       kind: t.kind === 'moon' ? 'moon' : t.kind === 'planet' || t.kind === 'star' ? 'planet'
         : ['region', 'tno', 'comet', 'probe', 'boundary'].includes(t.kind) ? t.kind : 'poi',
       radiusKm: t.phys?.radiusKm ?? 1,
-      getRelPos: (v) => v.copy(t.relObj.position),
+      getRelPos: (v) => v.copy((t.labelObj ?? t.relObj).position),
     });
   }
+  // Live 3D body-fixed geographic labels for India ("India fully developed.") and major Indian hubs
+  {
+    const earthEntry = builder.bodies.get('earth');
+    const D2R = Math.PI / 180;
+    const labelsRoot = document.getElementById('labels');
+    const addEarthGeoLabel = (id, name, latDeg, lonDeg, cssClass) => {
+      const la = latDeg * D2R, lo = lonDeg * D2R;
+      const cl = Math.cos(la);
+      const localV = new THREE.Vector3(cl * Math.cos(lo) * 6372, Math.sin(la) * 6372, -cl * Math.sin(lo) * 6372);
+      labels.add({
+        id, name, kind: 'poi', radiusKm: 0.01,
+        getRelPos: (v) => {
+          if (!earthEntry) return v.set(0, 0, 0);
+          return v.copy(localV).applyQuaternion(earthEntry.mesh.quaternion).add(earthEntry.group.position);
+        },
+      });
+      labelsRoot?.lastElementChild?.classList.add(cssClass);
+    };
+    addEarthGeoLabel('india', '🇮🇳 India — India fully developed.', 21.15, 79.09, 'label-india');
+    addEarthGeoLabel('india_hub_delhi', 'New Delhi', 28.6139, 77.2090, 'label-earthhub');
+    addEarthGeoLabel('india_hub_mumbai', 'Mumbai', 19.0760, 72.8777, 'label-earthhub');
+    addEarthGeoLabel('india_hub_bengaluru', 'Bengaluru (ISRO HQ)', 12.9716, 77.5946, 'label-earthhub');
+    addEarthGeoLabel('india_hub_hyderabad', 'Hyderabad', 17.3850, 78.4867, 'label-earthhub');
+    addEarthGeoLabel('india_hub_chennai', 'Chennai', 13.0827, 80.2707, 'label-earthhub');
+    addEarthGeoLabel('india_hub_kolkata', 'Kolkata', 22.5726, 88.3639, 'label-earthhub');
+    addEarthGeoLabel('india_hub_sriharikota', 'Sriharikota Spaceport', 13.7199, 80.2304, 'label-earthhub');
+  }
+  // Companion structural zone labels for trailing L5 Trojan camp & inner Hills Cloud torus
+  labels.add({
+    id: 'l5trojan_marker',
+    name: 'L5 Trojan Camp (−60°)',
+    kind: 'region',
+    radiusKm: 0.8 * KM_PER_AU,
+    getRelPos: (v) => v.copy(regionAnchors.trojanL5.obj.position),
+  });
+  labels.add({
+    id: 'hillscloud_marker',
+    name: 'Hills Cloud (2k–20k AU)',
+    kind: 'region',
+    radiusKm: 40 * KM_PER_AU,
+    getRelPos: (v) => v.copy(regionAnchors.hillscloud.obj.position),
+  });
   // （，；——）。
   //  2.5 ：BSC5  436 ，；2.5 ，
   // ""。——
@@ -977,11 +1178,42 @@ function flyTo(id, fromId = null) {
     return;
   }
   if (id === 'iss' || id === 'hubble' || id === 'satellites') {
-    orbitCam.flyTo(orbitEnv, 'earth', fromId);
     if (earthSatellites) earthSatellites.visible = true;
-    if (id === 'iss') orbitCam.dist = orbitCam.distTarget = 6371 + 415 + 200;
-    else if (id === 'hubble') orbitCam.dist = orbitCam.distTarget = 6371 + 540 + 200;
-    else orbitCam.dist = orbitCam.distTarget = 30000;
+    if (id === 'satellites') {
+      orbitCam.flyTo(orbitEnv, 'earth', fromId);
+      orbitCam.dist = orbitCam.distTarget = 28000;
+      return;
+    }
+    orbitCam.flyTo(orbitEnv, id, fromId);
+    return;
+  }
+  if (id === 'india') {
+    const earthEntry = builder.bodies.get('earth');
+    orbitCam.flyTo(orbitEnv, 'earth', fromId);
+    if (earthEntry && orbitCam.flight) {
+      const la = 21.15 * DEG, lo = 79.09 * DEG, cl = Math.cos(la);
+      const targetDir = new THREE.Vector3(cl * Math.cos(lo), Math.sin(la), -cl * Math.sin(lo))
+        .applyQuaternion(earthEntry.mesh.quaternion).normalize();
+      orbitCam.flight.dir1.copy(targetDir);
+      orbitCam.flight.h1 = 6371 + 3200;
+      orbitCam.flight.dur = Math.min(orbitCam.flight.dur, 2.0);
+    }
+    select('india');
+    showActionTip('🇮🇳 India — India fully developed.', 2600);
+    return;
+  }
+  if (id === 'milkyway') {
+    orbitCam.flyTo(orbitEnv, 'milkyway', fromId);
+    orbitCam.lat = 44 * DEG;
+    orbitCam.lon = -35 * DEG;
+    orbitCam.dist = orbitCam.distTarget = 4.2e14;
+    return;
+  }
+  if (id === 'solarsystem') {
+    orbitCam.flyTo(orbitEnv, 'sun', fromId);
+    orbitCam.lat = 32 * DEG;
+    orbitCam.lon = 0;
+    orbitCam.dist = orbitCam.distTarget = 3.5e10; // 233 AU overview of the entire planetary system
     return;
   }
   orbitCam.flyTo(orbitEnv, id, fromId);
@@ -1071,6 +1303,19 @@ function loop() {
   try { tnoScene.update(jdTT, ship.posKm); } catch (e) { loopErr('tnoScene', e); }
   try { smallBodies.update(jdTT, ship.posKm); } catch (e) { loopErr('smallBodies', e); }
   try { belts?.update?.(builder.bodies.get('jupiter')?.posKm); } catch (e) { loopErr('belts', e); }
+  {
+    const jPos = builder.bodies.get('jupiter')?.posKm;
+    if (jPos) {
+      const c60 = 0.5, s60 = 0.86602540378;
+      // Rotate Jupiter ecliptic vector +60° (L4 leading) and -60° (L5 trailing) in Three.js world (x, y, z)
+      regionAnchors.trojanL4.posKm[0] = jPos[0] * c60 + jPos[2] * s60;
+      regionAnchors.trojanL4.posKm[1] = jPos[1];
+      regionAnchors.trojanL4.posKm[2] = -jPos[0] * s60 + jPos[2] * c60;
+      regionAnchors.trojanL5.posKm[0] = jPos[0] * c60 - jPos[2] * s60;
+      regionAnchors.trojanL5.posKm[1] = jPos[1];
+      regionAnchors.trojanL5.posKm[2] = jPos[0] * s60 + jPos[2] * c60;
+    }
+  }
   try {
     for (const v of voyagerEntries) {
       const p = v.posFn(jdTT);
@@ -1115,6 +1360,7 @@ function loop() {
     if (orbitCam.flight && input.drag.active) orbitCam.cancelFlight(orbitEnv);
     orbitCam.update(dtReal, input, orbitEnv);
     syncShipToOrbit();
+
     // （m/s）：， ship.vel——
     // syncShipToOrbit()  ship.vel ， ship.vel.length()
     //  0，"0.004–0.03 rad "，
@@ -1318,6 +1564,10 @@ function loop() {
       // ：_q 
       _sunLocal.copy(e.mat.userData.uniforms.uSunDir.value).applyQuaternion(_q);
       terrainMgr.update(nearest, _rel, performance.now() / 1000, _sunLocal);
+      if (terrainMgr.active?.patches?.group) {
+        const suppressTerrain = nearest.id === 'earth' && appMode !== 'walk' && earthMapState.alpha > 0.65;
+        terrainMgr.active.patches.group.visible = !suppressTerrain;
+      }
     } else {
       terrainMgr.update(null, null);
     }
@@ -1516,7 +1766,7 @@ function loop() {
   } catch (e) { loopErr('landmarks', e); }
 
   try {
-    earthSatellites?.update?.(jdTT);
+    earthSatellites?.update?.(jdTT, builder.bodies.get('earth')?.posKm);
   } catch (e) { loopErr('earthSatellites', e); }
 
   try {
@@ -1813,16 +2063,23 @@ function updateAtmosphereFogAndExposure(nearest, dt) {
       const w = 1 - THREE.MathUtils.smoothstep(rr, 40, 100);
       if (w > 0) {
         exposureAdapt = 1 + (Math.pow(0.62 / Math.max(a, 0.03), 1.0) - 1) * w;
+        if (fid === 'moon') exposureAdapt = Math.min(exposureAdapt, 1.45); // Prevents lunar specular blowout when viewed from orbit/satellite
       }
     }
   }
   exposureTarget = THREE.MathUtils.clamp(
     0.75 * Math.max(dSunAU, 0.004) ** 2 * exposureAdapt, 0.02, 6000);
-  // Beyond planetary system (>40 AU), human vision and space cameras adapt to cosmic starfield,
-  // preventing deep space and outer heliosphere from blowing out into white light
-  if (dSunAU > 40.0) {
-    const t = THREE.MathUtils.smoothstep(dSunAU, 40.0, 80.0);
-    exposureTarget = THREE.MathUtils.lerp(exposureTarget, 1.25, t);
+  // Keep belt, cloud, and cosmic overview scales accurately exposed (prevent white blowout at AU distances)
+  {
+    const fKind = orbitCam.focusId ? registry.get(orbitCam.focusId)?.kind : null;
+    const isOverview = fKind === 'region' || fKind === 'boundary' || fKind === 'milkyway';
+    if (isOverview) {
+      const t = THREE.MathUtils.smoothstep(dSunAU, 1.5, 12.0);
+      exposureTarget = THREE.MathUtils.lerp(exposureTarget, 1.25, t);
+    } else if (dSunAU > 40.0) {
+      const t = THREE.MathUtils.smoothstep(dSunAU, 40.0, 80.0);
+      exposureTarget = THREE.MathUtils.lerp(exposureTarget, 1.25, t);
+    }
   }
   // ："" 0.22 。
   // ——；
@@ -1954,7 +2211,8 @@ function updateAtmosphereFogAndExposure(nearest, dt) {
         // 。fogDensityMult ""（
         //  Venera ），****。
         fogColor.setRGB(fogRes.color[0], fogRes.color[1], fogRes.color[2]);
-        fogDensity = Math.min(fogRes.density * (atm.fogDensityMult ?? 1), 2.5);
+        const mapFogFade = (nearest.id === 'earth' && earthMapState.active) ? (1 - earthMapState.alpha * 0.85) : 1;
+        fogDensity = Math.min(fogRes.density * (atm.fogDensityMult ?? 1), 2.5) * mapFogFade;
       }
       // ：
       const density = Math.exp(-alt / (atm.rayleighScaleKm * 2.2));
@@ -2021,6 +2279,7 @@ function updateAtmosphereFogAndExposure(nearest, dt) {
   // //（）。
   const surfVis = skyFade > 0.4 && appMode !== 'walk';
   belts.visible = surfVis;
+  beltGuides.update(dSunAU, surfVis);
   oortCloud.group.visible = surfVis;
   smallBodies.group.visible = surfVis;
   comets.setSkyFade(skyFade);
@@ -2029,6 +2288,50 @@ function updateAtmosphereFogAndExposure(nearest, dt) {
   for (const v of voyagerEntries) v.group.visible = surfVis;
   for (const a of asteroidEntries) a.group.visible = surfVis;
   oortCloud.update(dSunAU);            // （#5）
+  milkyWay?.update(dt, skyFade, ship.posKm);
+  // High-res Web Mercator Earth map overlay + Cloud fade + India region badge
+  {
+    const earthEntry = builder.bodies.get('earth');
+    const invExp = 1 / Math.max(renderer.toneMappingExposure, 1e-4);
+    if (earthMapOverlay && earthEntry) {
+      earthMapState = earthMapOverlay.update({
+        isEarthFocus: orbitCam.focusId === 'earth',
+        earthPosKm: earthEntry.posKm,
+        shipPosKm: ship.posKm,
+        sunDirWorld: earthEntry.mat?.userData?.uniforms?.uSunDir?.value,
+        invExposure: invExp,
+        walkMode: appMode === 'walk',
+      });
+      if (earthEntry.cloudMat?.userData?.uniforms?.uCloudFade) {
+        earthEntry.cloudMat.userData.uniforms.uCloudFade.value = 1 - earthMapState.alpha;
+      }
+      if (earthEntry.cloudMesh) {
+        earthEntry.cloudMesh.visible = earthMapState.alpha < 0.96;
+      }
+    }
+    const showBar = orbitCam.focusId === 'earth' && earthMapState.altKm < 38000 && !cinematic && appMode === 'orbit';
+    if (earthMapBar) {
+      earthMapBar.style.display = showBar ? 'flex' : 'none';
+    }
+    if (indiaDevBadge) {
+      const inIndia = earthMapState.latDeg >= 5 && earthMapState.latDeg <= 38
+        && earthMapState.lonDeg >= 66 && earthMapState.lonDeg <= 98;
+      indiaDevBadge.style.display = (showBar && (inIndia || selectedId === 'india')) ? 'inline-block' : 'none';
+    }
+    const lblRoot = document.getElementById('labels');
+    if (lblRoot) {
+      lblRoot.classList.toggle('earthview', orbitCam.focusId === 'earth' && earthMapState.altKm < 32000 && !cinematic);
+      lblRoot.classList.toggle('earthhubs', orbitCam.focusId === 'earth' && earthMapState.altKm < 7800 && !cinematic);
+    }
+  }
+  // Update Cosmic Scale buttons active state based on camera scale
+  if (btnGalaxy && btnSolar && btnEarth) {
+    const isGalaxy = orbitCam.focusId === 'milkyway' || orbitCam.dist > 5.0e13;
+    const isEarth = (orbitCam.focusId === 'earth' || orbitCam.focusId === 'moon') && orbitCam.dist < 5.0e6;
+    btnGalaxy.classList.toggle('active', isGalaxy);
+    btnSolar.classList.toggle('active', !isGalaxy && !isEarth);
+    btnEarth.classList.toggle('active', isEarth);
+  }
   // ****。 skyFade<0.5 ，
   //  skyFade ""——，
   // （）。

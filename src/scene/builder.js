@@ -35,7 +35,7 @@ import { moonLocalPosition, moonOrbitNormal, moonOrbitPoints, MOON_IDS } from '.
 import { bodyToEclipticMatrix, tidalLockMatrix } from '../astro/rotation.js';
 import { eclToWorldArr, eclToWorld, eclMatrixToWorldQuat, KM_PER_AU, asset } from '../config.js';
 import { createPlanetMaterial, createCloudMaterial } from './planetMaterial.js';
-import { QUALITY } from '../engine/quality.js';
+import { QUALITY, IS_MOBILE } from '../engine/quality.js';
 import { createAtmosphere } from './atmosphere.js';
 import { createRings } from './rings.js';
 import { createSun } from './sun.js';
@@ -50,12 +50,11 @@ import { resourceQueue, whenIdle } from '../engine/resourceQueue.js';
 // it serves as a fallback texture while default path uses real-time GIBS date clouds.
 // Placing it earlier wasted bandwidth ahead of high-resolution surface textures.
 const TEX_PRIORITY = [
-  'earth_day.jpg', 'earth_night.jpg', 'moon.jpg', 'sun.jpg',
+  'earth_day.jpg', 'earth_clouds.jpg', 'earth_night.jpg', 'moon.jpg', 'sun.jpg',
   'mars.jpg', 'jupiter.jpg', 'saturn.jpg', 'saturn_ring.png', 'milkyway.jpg',
   'venus_surface.jpg', 'venus_atmosphere.jpg', 'mercury.jpg',
   'io.jpg', 'europa.png', 'ganymede.jpg', 'callisto.jpg', 'titan.jpg',
   'uranus.jpg', 'neptune.jpg', 'triton.jpg', 'pluto.jpg', 'charon.jpg',
-  'earth_clouds.jpg',
 ];
 
 function priorityOf(file) {
@@ -109,12 +108,16 @@ function progressiveTextures(files, cache, manifest, onProgress) {
   const upgrades = new Promise(resolve => { firstResolve = resolve; });
   if (!files.length) firstResolve();
   const publish = (r, image, size) => {
-    const old = cache.get(r.file).image;
-    cache.get(r.file).image = image;
-    cache.get(r.file).userData.realLoaded = true;
-    cache.get(r.file).needsUpdate = true;
+    const tex = cache.get(r.file);
+    const old = tex.image;
+    // Reallocate WebGLTexture storage via dispose + fresh Source so Three.js WebGL2 texStorage2D
+    // upgrades from 512x256 preview storage to full 8192x4096 instead of silently dropping texSubImage2D.
+    tex.dispose();
+    tex.source = new THREE.Source(image);
+    tex.userData.realLoaded = true;
+    tex.needsUpdate = true;
     r.size = size;
-    if (old !== r.base && old !== image) old.close?.();
+    if (old !== r.base && old !== image) old?.close?.();
   };
   const enqueue = (r, front = false) => {
     if (r.busy || r.queued || r.size === r.desired) return;
@@ -122,7 +125,7 @@ function progressiveTextures(files, cache, manifest, onProgress) {
     front ? queue.unshift(r) : queue.push(r);
   };
   async function job(r) {
-    const size = r.base ? r.desired : 1024;
+    const size = (r.base || r.desired > 1024) ? r.desired : 1024;
     const bmp = await loadFullImage(r.file, manifest[r.file], size, size > 1024 ? 40 : 0);
     if (bmp) {
       // Serialize replacements across animation frames; concurrent downloads
@@ -131,7 +134,7 @@ function progressiveTextures(files, cache, manifest, onProgress) {
         await new Promise(resolve => requestAnimationFrame(resolve));
         await whenIdle();
         if (size === 1024) r.base = bmp;
-        if (size === 1024 || r.desired === size) publish(r, bmp, size);
+        if (size <= 1024 || r.desired === size) publish(r, bmp, size);
         else bmp.close?.();
       });
       await uploadTail;
@@ -155,11 +158,16 @@ function progressiveTextures(files, cache, manifest, onProgress) {
   }
   function boost(files) {
     const desired = new Map();
-    let budget = QUALITY.tier === 'high' ? 384 * 1024 * 1024 : 128 * 1024 * 1024;
+    let budget = QUALITY.tier === 'high' ? 640 * 1024 * 1024 : (IS_MOBILE ? 128 * 1024 * 1024 : 320 * 1024 * 1024);
     for (const file of files) {
       const r = records.get(file), meta = manifest[file];
       if (!r || !meta) continue;
-      let size = Math.min(QUALITY.textureSize, /clouds|night|milkyway/.test(file) ? 2048 : QUALITY.textureSize);
+      // Earth hero textures load at crisp Full-HD/8K on desktop (including integrated GPUs) so Earth is never blurry
+      const isEarthHero = !IS_MOBILE && (file === 'earth_day.jpg' || file === 'earth_clouds.jpg' || file === 'earth_night.jpg');
+      const maxForFile = file === 'earth_day.jpg' && isEarthHero
+        ? 8192
+        : (isEarthHero ? (QUALITY.tier === 'high' ? 8192 : 4096) : (/clouds|night|milkyway/.test(file) ? 2048 : QUALITY.textureSize));
+      const size = isEarthHero ? maxForFile : Math.min(QUALITY.textureSize, maxForFile);
       const scale = Math.min(1, size / Math.max(meta.width ?? size, meta.height ?? size));
       const bytes = (meta.width ?? size) * (meta.height ?? size / 2) * scale * scale * 4 * 4 / 3;
       if (bytes > budget) continue;
@@ -525,7 +533,7 @@ export async function buildSolarSystem(scene, world, onProgress, onBgProgress) {
     const og = new THREE.BufferGeometry();
     og.setAttribute('position', new THREE.BufferAttribute(arr, 3));
     const oline = new THREE.LineLoop(og, new THREE.LineBasicMaterial({
-      color: ORBIT_COLORS[id], transparent: true, opacity: 0.3, fog: false,
+      color: ORBIT_COLORS[id], transparent: true, opacity: 0.3, fog: false, toneMapped: false,
     }));
     sun.group.add(oline);
     orbitLines.userData[id] = oline;
@@ -596,7 +604,7 @@ export async function buildSolarSystem(scene, world, onProgress, onBgProgress) {
     const og = new THREE.BufferGeometry();
     og.setAttribute('position', new THREE.BufferAttribute(arr, 3));
     const oline = new THREE.LineLoop(og, new THREE.LineBasicMaterial({
-      color: 0x7a8a9a, transparent: true, opacity: 0.25, fog: false,
+      color: 0x7a8a9a, transparent: true, opacity: 0.25, fog: false, toneMapped: false,
     }));
     bodies.get(phys.parent).group.add(oline);
     oline.userData.isOrbit = true;

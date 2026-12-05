@@ -22,30 +22,31 @@ const PALETTE_GLOW = {
   gray:   [200, 205, 220], // Neutral cool white (default)
 };
 
-/** Soft glow head: bright inner core + expanding diffuse halo (additive blending), tinted by palette. */
+/** Crisp starlight glint head: tight optical pinpoint + restrained diffraction halo (zero blurry smudge). */
 function makeGlowSprite(palette) {
   const [r, g, b] = PALETTE_GLOW[palette] ?? PALETTE_GLOW.gray;
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const ctx = c.getContext('2d');
-  // Diffuse outer halo (coma-like)
-  const g1 = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g1.addColorStop(0, `rgba(${r},${g},${b},0.85)`);
-  g1.addColorStop(0.22, `rgba(${r},${g},${b},0.45)`);
-  g1.addColorStop(0.5, `rgba(${r},${g},${b},0.12)`);
+  // Tight crisp corona (eliminates wide foggy blur halo)
+  const g1 = ctx.createRadialGradient(32, 32, 0, 32, 32, 22);
+  g1.addColorStop(0, `rgba(${r},${g},${b},0.95)`);
+  g1.addColorStop(0.28, `rgba(${r},${g},${b},0.48)`);
+  g1.addColorStop(0.60, `rgba(${r},${g},${b},0.08)`);
   g1.addColorStop(1, `rgba(${r},${g},${b},0)`);
   ctx.fillStyle = g1;
   ctx.fillRect(0, 0, 64, 64);
-  // Inner bright core (white specular highlight, mimics sunlight-reflecting point source)
-  const g2 = ctx.createRadialGradient(32, 32, 0, 32, 32, 7);
-  g2.addColorStop(0, 'rgba(255,255,255,0.95)');
+  // Crisp inner optical pinpoint core
+  const g2 = ctx.createRadialGradient(32, 32, 0, 32, 32, 8);
+  g2.addColorStop(0, 'rgba(255,255,255,1.0)');
+  g2.addColorStop(0.5, 'rgba(255,255,255,0.65)');
   g2.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g2;
   ctx.fillRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(c);
   return new THREE.Sprite(new THREE.SpriteMaterial({
-    map: tex, transparent: true, opacity: 0.85,
-    blending: THREE.AdditiveBlending, depthWrite: false,
+    map: tex, transparent: true, opacity: 0.9,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
   }));
 }
 
@@ -105,7 +106,7 @@ export function createTNOScene(scene, world, orbitLinesGroup) {
       const og = new THREE.BufferGeometry();
       og.setAttribute('position', new THREE.BufferAttribute(arr, 3));
       orbitLine = new THREE.LineLoop(og, new THREE.LineBasicMaterial({
-        color: ORBIT_COLOR, transparent: true, opacity: 0.18, fog: false,
+        color: ORBIT_COLOR, transparent: true, opacity: 0.22, fog: false, toneMapped: false,
       }));
       orbitLine.userData.isOrbit = true;
       orbitLine.userData.baseOpacity = 0.18;

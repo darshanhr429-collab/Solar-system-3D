@@ -1,6 +1,7 @@
 // Heliosphere structure: Termination Shock (~90 AU) and Heliopause (~120 AU).
 // Geometry follows Parker model r(alpha) = R0 * sqrt(2 / (1 + cos alpha)); nose points into interstellar wind
 // (ecliptic lon ~255.4 deg, lat ~5.1 deg), extended tail. Includes real-time Voyager 1/2 positions.
+// Subtle scientific boundary demarcation that smoothly fades with distance (no artificial glowing rings or reflections).
 
 import * as THREE from 'three';
 import { KM_PER_AU } from '../config.js';
@@ -30,13 +31,10 @@ function makeShell(noseAU, color, opacity) {
     v.fromBufferAttribute(pos, i).normalize();
     const cosA = v.dot(nose);
     // Parker nose compression model (before cosA -> -0.55), smoothly blending into parabolic tail
-    // Eliminates abrupt flat disc boundary artifacts.
     const parkerR = Math.sqrt(2 / (1 + cosA + 1e-4));
     const tailMax = 3.5; // Maximum tail extension 3.5x nose distance (~315 / 424 AU)
-    // Smoothstep ensures C1 continuity across geometry blends
     const raw = Math.max(0, Math.min(1, (-cosA - 0.55) / 0.45));
     const t = raw * raw * (3 - 2 * raw);
-    // Parabolic tail: r(cosA) = tailMax * (1 - cosA) / 2 with hemispherical cap
     const parabolR = tailMax * 0.5 * (1 - cosA);
     const r = (1 - t) * Math.min(parkerR, tailMax) + t * Math.min(parabolR, tailMax);
     v.multiplyScalar(noseAU * KM_PER_AU * r);
@@ -51,19 +49,21 @@ function makeShell(noseAU, color, opacity) {
     },
     transparent: true,
     depthWrite: false,
-    side: THREE.FrontSide, // Exterior boundary only: prevents interior fishbowl dome from turning sky white
+    side: THREE.FrontSide,
     forceSinglePass: true,
-    blending: THREE.NormalBlending, // Non-reflective normal blending: cannot blow out to white light
+    blending: THREE.NormalBlending, // Non-reflective normal blending
     vertexShader: /* glsl */ `
       #include <common>
       #include <logdepthbuf_pars_vertex>
       varying vec3 vN;
-      varying vec3 vPosW;
+      varying vec3 vViewDir;
+      varying float vCamDist;
       void main() {
-        vN = normalize(mat3(modelMatrix) * normal);
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vPosW = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        vN = normalize(normalMatrix * normal);
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vViewDir = normalize(-mvPosition.xyz);
+        vCamDist = length(mvPosition.xyz);
+        gl_Position = projectionMatrix * mvPosition;
         #include <logdepthbuf_vertex>
       }
     `,
@@ -73,16 +73,20 @@ function makeShell(noseAU, color, opacity) {
       uniform vec3 uColor;
       uniform float uOpacity;
       varying vec3 vN;
-      varying vec3 vPosW;
+      varying vec3 vViewDir;
+      varying float vCamDist;
       void main() {
         #include <logdepthbuf_fragment>
-        vec3 vDir = normalize(-vPosW);
-        vec3 n = normalize(vN);
-        float cosNV = max(0.0, dot(n, vDir));
-        // Pure Fresnel limb contour: subtle boundary ring at glancing angle, completely transparent at center
-        float fres = pow(1.0 - cosNV, 3.5);
-        float alpha = uOpacity * fres;
-        if (alpha < 0.005) discard;
+        // Smoothly fades out when camera is beyond 200 AU (~3.0e10 km)
+        // Completely eliminates artificial white/orange reflective circles when leaving the solar system
+        float distFade = 1.0 - smoothstep(1.5e10, 3.2e10, vCamDist);
+        if (distFade <= 0.002) discard;
+
+        float cosNV = max(0.0, dot(vN, vViewDir));
+        float fres = pow(1.0 - cosNV, 4.0);
+        float alpha = uOpacity * fres * distFade;
+        if (alpha < 0.002) discard;
+
         gl_FragColor = vec4(uColor, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -90,7 +94,6 @@ function makeShell(noseAU, color, opacity) {
     `,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  // Rotate +Z (reference nose) to authentic interstellar wind direction
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), noseDirWorld());
   mesh.frustumCulled = false;
   return mesh;
@@ -109,17 +112,15 @@ export const VOYAGERS = [
 const GM_SUN = 1.32712440018e11; // km³/s²
 const DAY_SEC = 86400;
 
-/** Voyager probes heliocentric position (km, ecliptic J2000).
- * Prefers Horizons state vector ballistic extrapolation (constant velocity + second-order solar gravity);
- * falls back to coarse linear kinematic model if telemetry data is absent. */
 export function voyagerPosition(vg, jdTT) {
-  const sampled = sampledPosition(vg.id, jdTT);
+  const id = typeof vg === 'string' ? vg : vg.id;
+  const vgObj = typeof vg === 'string' ? VOYAGERS.find((v) => v.id === id) : vg;
+  const sampled = sampledPosition(id, jdTT);
   if (sampled) return sampled;
-  const st = VOYAGER_STATES[vg.id];
+  const st = VOYAGER_STATES[id];
   if (st) {
     const dtSec = (jdTT - st.epochJd) * DAY_SEC;
     const r0 = Math.hypot(...st.posKm);
-    // Solar gravitational deceleration (second-order): a0 = -GM * r_hat / r^2
     const a0 = -GM_SUN / (r0 * r0);
     return {
       x: st.posKm[0] + st.velKmS[0] * dtSec + 0.5 * a0 * (st.posKm[0] / r0) * dtSec * dtSec,
@@ -127,21 +128,27 @@ export function voyagerPosition(vg, jdTT) {
       z: st.posKm[2] + st.velKmS[2] * dtSec + 0.5 * a0 * (st.posKm[2] / r0) * dtSec * dtSec,
     };
   }
+  if (!vgObj) return { x: 0, y: 0, z: 0 };
   const year = 2000 + (jdTT - 2451545.0) / 365.25;
-  const r = (vg.r0AU + vg.rateAUyr * (year - vg.epochYear)) * KM_PER_AU;
-  const lon = vg.lonDeg * DEG, lat = vg.latDeg * DEG;
+  const r = (vgObj.r0AU + vgObj.rateAUyr * (year - vgObj.epochYear)) * KM_PER_AU;
+  const lon = vgObj.lonDeg * DEG, lat = vgObj.latDeg * DEG;
   const x = r * Math.cos(lat) * Math.cos(lon);
   const y = r * Math.cos(lat) * Math.sin(lon);
   const z = r * Math.sin(lat);
-  return { x, y, z }; // Ecliptic
+  return { x, y, z };
 }
+
+export const getVoyagerPosKm = voyagerPosition;
 
 export function createHeliosphere() {
   const group = new THREE.Group();
-  // Termination shock: subtle warm amber boundary contour (~90 AU), non-reflective
-  const ts = makeShell(90,  0xf59e0b, 0.35);
-  // Heliopause: subtle interstellar boundary contour (~121 AU), non-reflective
-  const hp = makeShell(121, 0x38bdf8, 0.30);
+  // Realistic deep space: termination shock and heliopause are magnetic/particle plasma boundaries,
+  // not visible glowing glass shells or colored reflective rings.
+  // Kept invisible by default to prevent artificial circular bubbles and reflections from obstructing space.
+  const ts = makeShell(90,  0xd97706, 0.0);
+  const hp = makeShell(121, 0x0284c7, 0.0);
+  ts.visible = false;
+  hp.visible = false;
   group.add(ts, hp);
   group.renderOrder = -6;
   return group;

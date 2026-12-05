@@ -52,7 +52,7 @@ export const DESC_EN = {
   // ── Regions ──
   asteroidbelt: 'The Main Asteroid Belt (2.1–3.4 AU): A vast circumstellar reservoir of primordial planetesimals between Mars and Jupiter. It holds the dwarf planet Ceres (~940 km), protoplanets Vesta (~525 km) and Pallas (~512 km), and the metallic asteroid Psyche (~220 km). Sculpted by Kirkwood Gaps carved by Jupiter’s orbital resonances, its composition is 75% carbonaceous C-type, 17% stony S-type, and metallic M-types explored by NASA’s Dawn, OSIRIS-REx, and Psyche missions.',
   jupitertrojans: 'Jupiter Trojan Asteroids (~5.2 AU): Massive primordial asteroid swarms sharing Jupiter’s orbit at the Sun-Jupiter L4 (leading Greek Camp) and L5 (trailing Trojan Camp) stable Lagrange points. Rich in organic tholins and D/P-type minerals, actively explored by NASA’s Lucy spacecraft.',
-  kuiperbelt: 'The Kuiper Belt (30–50 AU): a disk of icy bodies beyond Neptune, home to Pluto, Haumea, Makemake and countless smaller Kuiper Belt objects.',
+  kuiperbelt: 'The Kuiper Belt (30–50 AU): A vast circumstellar disk of frozen volatile planetesimals beyond Neptune, bounded by the 50 AU Kuiper Cliff. Houses Pluto, Eris, Haumea, Makemake, Quaoar, and contact-binary Arrokoth explored by NASA’s New Horizons.',
   oortcloud: 'The Oort Cloud (~2,000–100,000 AU): The colossal spherical cometary halo surrounding the outer Solar System out to nearly a light-year into deep space. Hypothesized birthplace of all long-period comets, composed of the flattened inner Hills Cloud and the isotropic outer shell.',
   // ── Trans-Neptunian Objects (TNOs) ──
   eris: 'The largest known dwarf planet (~2326 km across), slightly bigger than Pluto. Its discovery directly triggered Pluto\'s reclassification. A high-albedo scattered-disk object coated in nitrogen ice and methane frost; orbital period ~559 years.',
@@ -87,6 +87,8 @@ export const DESC_EN = {
   chandrayaan3: 'India\'s historic lunar south pole mission at Shiv Shakti Point (-69.37°S, 32.32°E). Vikram lander and Pragyan rover conducted in-situ thermophysical and laser-spectroscopy measurements.',
   apollo11: 'Apollo 11 lunar landing site in Mare Tranquillitatis (0.67°N, 23.47°E). Lunar Module Descent Stage, Early Apollo Scientific Experiments Package (EASEP), and Laser Ranging Retroreflector (LRRR).',
   apollo15: 'Apollo 15 landing site at Hadley Rille and Apennine Mountains (26.13°N, 3.63°E). First extended scientific mission deploying the Lunar Roving Vehicle (LRV) and deep core drill.',
+  // ── Earth Geographic Regions & Landmarks ──
+  india: 'India (20.59° N, 78.96° E) — India fully developed. A thriving global leader in spaceflight (ISRO Chandrayaan-3, Aditya-L1, Gaganyaan), science, digital infrastructure, clean energy, and interconnected smart cities stretching from the Himalayas to the Indian Ocean.',
   // ── Earth Orbit Infrastructure ──
   iss: 'International Space Station: A 450-tonne modular microgravity laboratory orbiting at ~415 km altitude and 51.6° inclination, completing an orbit every 92 minutes at 7.66 km/s.',
   hubble: 'Hubble Space Telescope: A 2.4-meter optical and ultraviolet space observatory in low Earth orbit at ~540 km altitude, operating free from atmospheric distortion since 1990.',
@@ -457,9 +459,9 @@ export const FACTS_EN = {
     { text: 'Trojans are predominantly dark D-type and P-type bodies coated in primitive organic tholins — undisturbed "fossils" dating to the birth of the outer giant planets.', source: 'https://science.nasa.gov/mission/lucy/' },
   ],
   kuiperbelt: [
-    { text: 'The Kuiper Belt (30–50 AU) beyond Neptune is a disk of icy bodies, home to Pluto, Haumea and many others.', source: 'https://science.nasa.gov/solar-system/kuiper-belt/' },
-    { text: 'The Kuiper Belt is the main source of short-period comets; gravitational perturbations beyond Neptune push icy bodies into the inner Solar System as comets.', source: 'https://science.nasa.gov/solar-system/kuiper-belt/' },
-    { text: 'Kuiper Belt objects preserve primitive material from the Solar System\'s formation — "time capsules" for studying planetary origins.', source: 'https://science.nasa.gov/solar-system/kuiper-belt/' },
+    { text: 'The Kuiper Belt (30–50 AU) contains millions of icy remnants sculpted into 3:2 resonant Plutinos (39.4 AU), reddish Cold Classical KBOs (42–48 AU), and a sharp drop-off called the Kuiper Cliff near 50 AU.', source: 'https://science.nasa.gov/solar-system/kuiper-belt/' },
+    { text: 'On January 1, 2019, NASA\'s New Horizons spacecraft flew past cold-classical Kuiper Belt object 486958 Arrokoth — a reddish contact binary tinted by irradiated organic tholins.', source: 'https://science.nasa.gov/mission/new-horizons/' },
+    { text: 'Kuiper Belt objects preserve primitive methane, nitrogen, and water ices from the Solar System\'s birth — serving as the main reservoir of short-period comets.', source: 'https://science.nasa.gov/solar-system/kuiper-belt/' },
   ],
   oortcloud: [
     { text: 'The Oort Cloud extends from ~2,000 AU out to 100,000 AU (~1.58 light-years) — nearly halfway to the nearest star system, Alpha Centauri.', source: 'https://science.nasa.gov/solar-system/oort-cloud/' },
@@ -494,5 +496,10 @@ export const FACTS_EN = {
     { text: 'Over 10,240 operational satellites circle Earth as of 2026, with over 8,800 concentrated in Low Earth Orbit (LEO) providing global broadband communications and Earth observation.', source: 'https://www.orbitaldebris.jsc.nasa.gov/' },
     { text: 'Geostationary satellites orbit at exactly 35,786 km above Earth\'s equator, where their orbital period matches Earth\'s 23h 56m sidereal rotation, making them appear stationary from the ground.', source: 'https://science.nasa.gov/learn/basics-of-space-flight/chapter-5/' },
     { text: 'The global Space Surveillance Network actively tracks more than 36,500 orbital debris objects larger than 10 cm to safeguard human spaceflight and operational satellites.', source: 'https://www.orbitaldebris.jsc.nasa.gov/' },
+  ],
+  india: [
+    { text: 'India fully developed — spanning the Himalayas, Indo-Gangetic Plains, Deccan Plateau, and 7,500+ km of coastline, connected by high-resolution open satellite and street mapping directly on the 3D Earth.', source: 'https://www.isro.gov.in/' },
+    { text: 'ISRO\'s Chandrayaan-3 made India the first nation to achieve a soft landing near the lunar south pole (Shiv Shakti Point), followed by the Aditya-L1 solar observatory and Gaganyaan human spaceflight program.', source: 'https://www.isro.gov.in/Chandrayaan3.html' },
+    { text: 'Home to vibrant science, aerospace, and innovation corridors across New Delhi, Bengaluru (ISRO HQ), Mumbai, Hyderabad, Chennai, Kolkata, and Sriharikota launchport.', source: 'https://www.isro.gov.in/' },
   ],
 };

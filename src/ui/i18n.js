@@ -176,6 +176,7 @@ const D = {
   'dir.title': { zh: '🪐 Directory', en: '🪐 Directory', es: '🪐 Directorio', ja: '🪐 Directory', fr: '🪐 Annuaire', de: '🪐 Verzeichnis', ru: '🪐 Каталог' },
   'dir.sub': { zh: 'click to fly', en: 'click to fly', es: 'clic para volar', ja: 'click to fly', fr: 'cliquez pour voler', de: 'Klick zum Fliegen', ru: 'клик для полёта' },
   'grp.star': { zh: '☀️ Stars', en: '☀️ Stars', es: '☀️ Estrellas', ja: '☀️ Stars', fr: '☀️ Étoiles', de: '☀️ Sterne', ru: '☀️ Звёзды' },
+  'grp.cosmic': { zh: '🌌 Cosmic Environment', en: '🌌 Cosmic Environment (Milky Way & Solar System)', es: '🌌 Entorno cósmico', ja: '🌌 Cosmic Environment', fr: '🌌 Environnement cosmique', de: '🌌 Kosmische Umgebung', ru: '🌌 Космическая среда' },
   'grp.planet': { zh: '🪐 Planets', en: '🪐 Planets', es: '🪐 Planetas', ja: '🪐 Planets', fr: '🪐 Planètes', de: '🪐 Planeten', ru: '🪐 Планеты' },
   'grp.dwarf': { zh: '🧊 Dwarf planets', en: '🧊 Dwarf planets', es: '🧊 Planetas enanos', ja: '🧊 Dwarf planets', fr: '🧊 Planètes naines', de: '🧊 Zwergplaneten', ru: '🧊 Карликовые планеты' },
   'grp.moon': { zh: '🌙 Moons', en: '🌙 Moons', es: '🌙 Lunas', ja: '🌙 Moons', fr: '🌙 Lunes', de: '🌙 Monde', ru: '🌙 Спутники' },
@@ -201,6 +202,8 @@ const D = {
   'search.off': { zh: 'hidden', en: 'hidden', es: 'oculto', ja: 'hidden', fr: 'masqué', de: 'versteckt', ru: 'скрыто' },
   'search.cur': { zh: 'now', en: 'now', es: 'ahora', ja: 'now', fr: 'maintenant', de: 'jetzt', ru: 'сейчас' },
   'search.toggle': { zh: 'click to toggle', en: 'click to toggle', es: 'clic para alternar', ja: 'click to toggle', fr: 'cliquez pour basculer', de: 'Klick zum Umschalten', ru: 'клик для переключения' },
+  'nav.galaxyView': { zh: 'Milky Way Galaxy', en: 'Milky Way Galaxy', es: 'Vía Láctea', ja: 'Milky Way Galaxy', fr: 'Voie lactée', de: 'Milchstraße', ru: 'Млечный Путь' },
+  'nav.solarView': { zh: 'Solar System', en: 'Solar System', es: 'Sistema Solar', ja: 'Solar System', fr: 'Système Solaire', de: 'Sonnensystem', ru: 'Солнечная система' },
 
   // ──  ─────────────────────────────────────────────────────────
   'start.sub': {

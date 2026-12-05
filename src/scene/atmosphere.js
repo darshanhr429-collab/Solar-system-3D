@@ -226,7 +226,7 @@ export function createAtmosphere(phys, auroraMode = 0) {
             // Accurate narrow oval dimensions prevent unrealistic broad purple caps.
             // Accurate narrow oval dimensions prevent unrealistic broad purple caps.
             float ovalC, ovalW, aGain;
-            if (uAuroraMode == 1)      { ovalC = 0.920; ovalW = 0.035; aGain = 1.00; } // Earth
+            if (uAuroraMode == 1)      { ovalC = 0.920; ovalW = 0.035; aGain = 0.85; } // Earth
             else if (uAuroraMode == 2) { ovalC = 0.955; ovalW = 0.018; aGain = 0.22; } // Jupiter H3+
             else if (uAuroraMode == 3) { ovalC = 0.950; ovalW = 0.016; aGain = 0.035; } // Saturn H3+ UV/IR
             else                       { ovalC = 0.900; ovalW = 0.040; aGain = 0.22; } // Triton N2
@@ -251,17 +251,15 @@ export function createAtmosphere(phys, auroraMode = 0) {
                             * (0.55 + 0.45 * curtain2);
             auroraInt *= uSolarActivity * uAuroraStrength * aGain;
             // Visible exclusively on nightside; faint emission is washed out by direct daylight.
-            // Observers in low Earth orbit witness nightside auroral arcs.
-            // Saturn/Jupiter H3+ emissions are primarily infrared/UV.
-            // Day hemisphere emission zeroed out.
-            // Realistic nightside confinement.
-            // Clean day-night boundary transition.
             // Terminator serves as natural auroral boundary
             if (!shadowed) auroraInt = 0.0;
             // Auroral spectral emission colors:
-            // Earth = OI 557.7nm green; Jupiter = H3+ blue-purple; Saturn = pink-purple; Triton = faint N2 red
+            // Earth = OI 557.7nm emerald green lower curtain blending upward into crimson-violet N2+/OI upper fringe
             vec3 aColor;
-            if (uAuroraMode == 1) aColor = vec3(0.15, 1.0, 0.35);
+            if (uAuroraMode == 1) {
+              float upperF = smoothstep(altMin + (altMax - altMin) * 0.35, altMax * 0.92, sh);
+              aColor = mix(vec3(0.12, 0.92, 0.42), vec3(0.48, 0.18, 0.72), upperF * 0.55);
+            }
             else if (uAuroraMode == 2) aColor = vec3(0.55, 0.35, 1.0);
             else if (uAuroraMode == 3) aColor = vec3(0.80, 0.45, 0.90);
             else aColor = vec3(0.90, 0.40, 0.30);

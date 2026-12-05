@@ -2,23 +2,23 @@
 // mid-range discrete GPUs and high-end iGPUs had to choose between frame drops or sacrificing quality.
 // Physical scale, DEM, and ephemeris are identical across all tiers; only rendering workload differs.
 const MEDIUM = {
-  tier: 'medium', label: 'Medium', pixelRatio: 1, atmoN: 16, atmoNL: 6,
+  tier: 'medium', label: 'Medium', pixelRatio: 1.5, atmoN: 16, atmoNL: 6,
   cloudN: 8, cloudNL: 3,
   terrainGrid: 52, anisotropy: 8, segHi: [80, 54], segLo: [44, 30],
   detail: true, textureSize: 4096, textureConcurrency: 2, shadowSize: 1536,
   rockCount: 400, targetFps: 60,
 };
 const HIGH = {
-  tier: 'high', label: 'High', pixelRatio: 1.5, atmoN: 20, atmoNL: 8,
+  tier: 'high', label: 'High', pixelRatio: 2, atmoN: 20, atmoNL: 8,
   cloudN: 10, cloudNL: 4,
-  terrainGrid: 64, anisotropy: 8, segHi: [96, 64], segLo: [48, 32],
+  terrainGrid: 64, anisotropy: 16, segHi: [96, 64], segLo: [48, 32],
   detail: true, textureSize: 8192, textureConcurrency: 3, shadowSize: 2048,
   rockCount: 640, targetFps: 60,
 };
 const LOW = {
-  tier: 'low', label: 'Low', pixelRatio: 1, atmoN: 12, atmoNL: 4,
+  tier: 'low', label: 'Low', pixelRatio: 1.25, atmoN: 12, atmoNL: 4,
   cloudN: 5, cloudNL: 2,
-  terrainGrid: 40, anisotropy: 4, segHi: [64, 42], segLo: [40, 28],
+  terrainGrid: 40, anisotropy: 8, segHi: [64, 42], segLo: [40, 28],
   detail: false, textureSize: 4096, textureConcurrency: 2, shadowSize: 1024,
   rockCount: 240, targetFps: 45,
 };

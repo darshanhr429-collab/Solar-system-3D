@@ -7,16 +7,18 @@ import * as THREE from 'three';
 import { KM_PER_AU } from '../config.js';
 
 let _softDot = null;
-/** 32x32 radial gradient point sprite (shared with starfield.js). Cached and reused. */
+/** 64x64 crisp optical pinpoint sprite (keeps softDotTexture API). Cached and reused. */
 function softDotTexture() {
   if (_softDot) return _softDot;
-  const S = 32, cv = document.createElement('canvas');
+  const S = 64, cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const g = cv.getContext('2d');
   const grd = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
   grd.addColorStop(0, 'rgba(255,255,255,1)');
-  grd.addColorStop(0.45, 'rgba(255,255,255,0.55)');
-  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  grd.addColorStop(0.46, 'rgba(255,255,255,0.96)');
+  grd.addColorStop(0.62, 'rgba(255,255,255,0.68)');
+  grd.addColorStop(0.80, 'rgba(255,255,255,0.14)');
+  grd.addColorStop(0.96, 'rgba(255,255,255,0)');
   g.fillStyle = grd; g.fillRect(0, 0, S, S);
   _softDot = new THREE.CanvasTexture(cv);
   _softDot.colorSpace = THREE.SRGBColorSpace;
@@ -128,8 +130,8 @@ function makeMainAsteroidBelt({ count = 16000, seed = 4242 } = {}) {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
 
   const mat = new THREE.PointsMaterial({
-    size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.22,
-    vertexColors: true, depthWrite: false, fog: false, map: softDotTexture(),
+    size: 2.3, sizeAttenuation: false, transparent: true, opacity: 0.72,
+    vertexColors: true, depthWrite: false, fog: false, toneMapped: false, map: softDotTexture(),
   });
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false;
@@ -187,8 +189,8 @@ function makeJupiterTrojans({ countPerCamp = 3000, seed = 5252 } = {}) {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
 
   const mat = new THREE.PointsMaterial({
-    size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.26,
-    vertexColors: true, depthWrite: false, fog: false, map: softDotTexture(),
+    size: 2.5, sizeAttenuation: false, transparent: true, opacity: 0.78,
+    vertexColors: true, depthWrite: false, fog: false, toneMapped: false, map: softDotTexture(),
   });
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false;
@@ -240,8 +242,8 @@ function makeKuiperBelt({ count = 9000, seed = 7777 } = {}) {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
 
   const mat = new THREE.PointsMaterial({
-    size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.16,
-    vertexColors: true, depthWrite: false, fog: false, map: softDotTexture(),
+    size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.65,
+    vertexColors: true, depthWrite: false, fog: false, toneMapped: false, map: softDotTexture(),
   });
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false;
@@ -364,8 +366,8 @@ function makeOortShell({ count, rMinAU, rMaxAU, inclSigmaDeg, spherical, opacity
 
   // NormalBlending avoids harsh additive stacking; softDotTexture gives ethereal cometary haze
   const mat = new THREE.PointsMaterial({
-    size: 1.8, sizeAttenuation: false, transparent: true, opacity,
-    vertexColors: true, depthWrite: false, fog: false, blending: THREE.NormalBlending,
+    size: 2.1, sizeAttenuation: false, transparent: true, opacity,
+    vertexColors: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.NormalBlending,
     map: softDotTexture(),
   });
   const pts = new THREE.Points(geo, mat);
@@ -374,33 +376,76 @@ function makeOortShell({ count, rMinAU, rMaxAU, inclSigmaDeg, spherical, opacity
   return pts;
 }
 
+function makeCircleRing(radiusKm, colorHex, baseOpacity, plane = 'ecliptic') {
+  const segs = 128;
+  const pts = [];
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const c = radiusKm * Math.cos(a), s = radiusKm * Math.sin(a);
+    if (plane === 'ecliptic') pts.push(c, 0, s);
+    else if (plane === 'xy') pts.push(c, s, 0);
+    else pts.push(0, s, c);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const mat = new THREE.LineBasicMaterial({
+    color: colorHex, transparent: true, opacity: baseOpacity,
+    depthWrite: false, fog: false, toneMapped: false,
+  });
+  const line = new THREE.Line(geo, mat);
+  line.frustumCulled = false;
+  line.userData.baseOpacity = baseOpacity;
+  return line;
+}
+
 export function createOortCloud() {
   const group = new THREE.Group();
   group.name = 'oortCloud';
   const shells = [];
 
-  // Inner Oort cloud (Hills cloud): 2,000 - 20,000 AU (toroidal, inclination dispersion ~28 deg)
+  // Inner Oort cloud (Hills cloud): 2,000 - 20,000 AU (toroidal disk, ~24 deg dispersion)
   const inner = makeOortShell({
-    count: 1800, rMinAU: 2000, rMaxAU: 20000,
-    inclSigmaDeg: 28, spherical: false,
-    opacity: 0.16, seed: 31415,
+    count: 4800, rMinAU: 2000, rMaxAU: 20000,
+    inclSigmaDeg: 24, spherical: false,
+    opacity: 0.62, seed: 31415,
   });
-  // Outer Oort cloud: 20,000 - 100,000 AU (spherical isotropic)
+  inner.material.color.setHex(0xffdfba);
+  // Outer Oort cloud: 20,000 - 100,000 AU (spherical isotropic icy shell)
   const outer = makeOortShell({
-    count: 3200, rMinAU: 20000, rMaxAU: 100000,
+    count: 8500, rMinAU: 20000, rMaxAU: 100000,
     spherical: true,
-    opacity: 0.12, seed: 27183,
+    opacity: 0.56, seed: 27183,
   });
+  outer.material.color.setHex(0x9cd0ff);
   group.add(inner); group.add(outer);
   shells.push(inner, outer);
+
+  // Subtle NASA structural guide arcs marking Hills torus boundary (20,000 AU) and Outer Oort sphere (100,000 AU)
+  const guides = [
+    makeCircleRing(20000 * KM_PER_AU, 0xf6c37a, 0.22, 'ecliptic'),
+    makeCircleRing(55000 * KM_PER_AU, 0x6cb4f5, 0.08, 'ecliptic'),
+    makeCircleRing(100000 * KM_PER_AU, 0x6cb4f5, 0.16, 'ecliptic'),
+    makeCircleRing(100000 * KM_PER_AU, 0x6cb4f5, 0.08, 'xy'),
+  ];
+  for (const g of guides) group.add(g);
   group.frustumCulled = false;
 
   function update(dSunAU) {
     let f;
-    if (dSunAU < 1000) f = 1;
-    else if (dSunAU < 60000) f = 1 - 0.78 * ((dSunAU - 1000) / 59000);
-    else f = 0.22;
+    if (dSunAU < 400) f = 0.52 + 0.48 * (dSunAU / 400);
+    else if (dSunAU < 450000) f = 1.0;
+    else f = Math.max(0.14, 1.0 - 0.86 * ((dSunAU - 450000) / 1100000));
     for (const sh of shells) sh.material.opacity = sh.userData.baseOpacity * f;
+
+    // Boundary arcs illuminate cleanly in outer deep-space views (> 300 AU) without inner-system clutter
+    const gf = dSunAU < 300 ? 0
+      : dSunAU < 1800 ? (dSunAU - 300) / 1500
+      : dSunAU < 450000 ? 1.0
+      : Math.max(0, 1.0 - (dSunAU - 450000) / 700000);
+    for (const g of guides) {
+      g.visible = gf > 0.01;
+      if (g.visible) g.material.opacity = g.userData.baseOpacity * gf;
+    }
   }
 
   return { group, update };

@@ -157,6 +157,31 @@
   </div>
 
   <div id="hud">
+    <div id="cosmic-nav" class="cosmic-nav-bar" role="navigation" aria-label="Cosmic Scale Navigation">
+      <button id="btn-scale-galaxy" class="cosmic-nav-btn" type="button" title="View the entire 100,000 light-year Milky Way Galaxy">
+        <span class="icon">🌌</span> <span class="label">Milky Way Galaxy</span>
+      </button>
+      <span class="cosmic-arrow" aria-hidden="true">→</span>
+      <button id="btn-scale-solar" class="cosmic-nav-btn" type="button" title="Open the Solar System inside the Orion Spur">
+        <span class="icon">☀️</span> <span class="label">Solar System</span>
+      </button>
+      <span class="cosmic-arrow" aria-hidden="true">→</span>
+      <button id="btn-scale-earth" class="cosmic-nav-btn active" type="button" title="Explore Earth and the Moon">
+        <span class="icon">🌍</span> <span class="label">Earth & Moon</span>
+      </button>
+    </div>
+    <div id="earth-map-bar" class="earth-map-bar" role="toolbar" aria-label="Earth Map Layers">
+      <button class="map-view-btn active" data-map-mode="auto" type="button" title="Automatic NASA Space afar, Hybrid Map when zoomed in">✨ Auto</button>
+      <button class="map-view-btn" data-map-mode="satellite" type="button" title="High-resolution global Satellite Imagery">🛰️ Satellite</button>
+      <button class="map-view-btn" data-map-mode="hybrid" type="button" title="Satellite Imagery with Borders, Cities & Road Labels">🏷️ Hybrid</button>
+      <button class="map-view-btn" data-map-mode="streets" type="button" title="Clean Street, Highway & Country Map">🗺️ Map</button>
+      <button class="map-view-btn" data-map-mode="osm" type="button" title="Open-Source OpenStreetMap Street Cartography">🧭 OSM</button>
+      <button class="map-view-btn" data-map-mode="terrain" type="button" title="OpenTopoMap Topographic Contours & Elevation">⛰️ Terrain</button>
+      <button class="map-view-btn" data-map-mode="space" type="button" title="Pure NASA Blue Marble & Clouds Space View">🌌 Space</button>
+      <span class="map-sep" aria-hidden="true"></span>
+      <button id="btn-fly-india" class="map-view-btn map-india-btn" type="button" title="Fly to India — India fully developed.">🇮🇳 India</button>
+      <span id="india-dev-badge" class="india-dev-badge" style="display:none">🇮🇳 India · India fully developed.</span>
+    </div>
     <div id="hud-nav" class="panel"></div>
     <div id="hud-target" class="panel"></div>
     <div id="hud-tip" role="status" aria-live="polite"></div>
@@ -165,16 +190,24 @@
   </div>
 
   <div id="start">
+    <canvas id="start-space-canvas" aria-hidden="true"></canvas>
     <div class="start-bg">
       <div class="nebula-glow"></div>
-      <div class="star-particles"></div>
     </div>
     <div class="start-inner">
+      <div class="start-badge">🛰️ NASA JPL REAL-TIME EPHEMERIS · 1:1 INTERACTIVE COSMOS</div>
       <div class="title-block">
         <h1 class="main-title">Solar Wanderer</h1>
       </div>
 
       <p class="sub" data-i18n="start.sub">1:1 real-time solar system · NASA JPL ephemerides · Explore the whole solar system</p>
+
+      <div class="start-stats" aria-label="Explorer Capabilities">
+        <span class="stat-pill">🪐 8 Planets &amp; 53 Moons</span>
+        <span class="stat-pill">☄️ 5,412+ Asteroids &amp; Comets</span>
+        <span class="stat-pill">🌍 3D Earth Maps &amp; India</span>
+        <span class="stat-pill">🌌 100,000 ly Milky Way</span>
+      </div>
 
       <button id="start-btn" disabled>
         <span class="btn-fill" id="start-btn-fill"></span>
@@ -182,7 +215,40 @@
         <span class="btn-shimmer"></span>
       </button>
 
-      <p class="hint" data-i18n="start.hint">Click screen to lock pointer · Press H for full controls</p>
+      <div class="start-missions" aria-label="Quick Student Space Missions">
+        <button class="start-mission-card" data-launch-id="india" disabled type="button">
+          <span class="m-icon">🌍</span>
+          <span class="m-info"><strong>Earth &amp; India</strong><small>Satellite, Streets &amp; India fully developed.</small></span>
+        </button>
+        <button class="start-mission-card" data-launch-id="chandrayaan3" disabled type="button">
+          <span class="m-icon">🌑</span>
+          <span class="m-info"><strong>Moon Landing</strong><small>Chandrayaan-3 · Shiv Shakti Point</small></span>
+        </button>
+        <button class="start-mission-card" data-launch-id="saturn" disabled type="button">
+          <span class="m-icon">🪐</span>
+          <span class="m-info"><strong>Saturn &amp; Rings</strong><small>Fly past icy rings &amp; Titan</small></span>
+        </button>
+        <button class="start-mission-card" data-launch-id="mars" disabled type="button">
+          <span class="m-icon">🔴</span>
+          <span class="m-info"><strong>Mars &amp; Rovers</strong><small>Olympus Mons &amp; DEM Terrain</small></span>
+        </button>
+        <button class="start-mission-card" data-launch-mode="fly" disabled type="button">
+          <span class="m-icon">🛸</span>
+          <span class="m-info"><strong>Free-Flight Craft</strong><small>Pilot 6DOF ship (1 m/s → 2 AU/s)</small></span>
+        </button>
+        <button class="start-mission-card" data-launch-id="milkyway" disabled type="button">
+          <span class="m-icon">🌌</span>
+          <span class="m-info"><strong>Milky Way Galaxy</strong><small>Zoom out 100,000 light-years</small></span>
+        </button>
+      </div>
+
+      <div class="start-fact-bar">
+        <span class="fact-tag">✨ Space Fact</span>
+        <span id="start-fact-text">Loading cosmic discovery...</span>
+        <button id="start-fact-next" type="button" title="Next space discovery">Next →</button>
+      </div>
+
+      <p class="hint">🖱️ Drag, scroll, or use WASD/Arrows to move in the background cosmos · Click any orbiting planet to launch</p>
 
       <div class="start-repo-links">
         <a id="github-star" href="https://github.com/darshanhr429-collab/Solar-system-3D" target="_blank" rel="noopener">
