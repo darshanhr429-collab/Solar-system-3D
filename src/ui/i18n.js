@@ -246,10 +246,10 @@ const D = {
   'hud.errCount': { zh: '⚠ Runtime errors {n} ({tag}) · click to copy', en: '⚠ Runtime errors {n} ({tag}) · click to copy', es: '⚠ Errores {n} · clic para copiar', ja: '⚠ Runtime errors {n} ({tag}) · click to copy', fr: '⚠ Erreurs {n} · cliquer pour copier', de: '⚠ Laufzeitfehler {n} · klicken zum Kopieren', ru: '⚠ Ошибок {n} · нажмите, чтобы скопировать' },
   'hud.errHint': { zh: 'Main-loop errors were caught; the view may be incomplete', en: 'Main-loop errors were caught; the view may be incomplete', es: 'Errores capturados; la vista puede estar incompleta', ja: 'Main-loop errors were caught; the view may be incomplete', fr: "Erreurs interceptées ; l'affichage peut être incomplet", de: 'Fehler abgefangen; die Ansicht kann unvollständig sein', ru: 'Ошибки перехвачены; изображение может быть неполным' },
   'hud.errCopied': { zh: 'Error details copied', en: 'Error details copied', es: 'Detalles copiados', ja: 'Error details copied', fr: 'Détails copiés', de: 'Details kopiert', ru: 'Подробности скопированы' },
-  'hud.audioOn': { zh: '🔊 Audio: Always On', en: '🔊 Audio: Always On', es: '🔊 Audio: Siempre activo', ja: '🔊 Audio: Always On', fr: '🔊 Audio : Toujours actif', de: '🔊 Ton: Immer an', ru: '🔊 Звук: Всегда вкл' },
-  'hud.audioOff': { zh: '🔊 Audio: Always On', en: '🔊 Audio: Always On', es: '🔊 Audio: Siempre activo', ja: '🔊 Audio: Always On', fr: '🔊 Audio : Toujours actif', de: '🔊 Ton: Immer an', ru: '🔊 Звук: Всегда вкл' },
-  'tip.audioOn': { zh: '🔊 Space audio always on: thrusters, warp motion, atmosphere & cosmic ambience', en: '🔊 Space audio always on: thrusters, warp motion, atmosphere & cosmic ambience', es: '🔊 Audio espacial siempre activo', ja: '🔊 Space audio always on: thrusters, warp motion, atmosphere & cosmic ambience', fr: '🔊 Son spatial toujours actif', de: '🔊 Weltraum-Audio immer aktiv', ru: '🔊 Космический звук всегда включён' },
-  'tip.audioOff': { zh: '🔊 Audio: Always On', en: '🔊 Audio: Always On', es: '🔊 Audio: Siempre activo', ja: '🔊 Audio: Always On', fr: '🔊 Audio : Toujours actif', de: '🔊 Ton: Immer an', ru: '🔊 Звук: Всегда вкл' },
+  'hud.audioOn': { zh: '🔊 NASA Audio on (M)', en: '🔊 NASA Audio on (M)', es: '🔊 Audio NASA activado (M)', ja: '🔊 NASA Audio on (M)', fr: '🔊 Audio NASA activé (M)', de: '🔊 NASA-Audio an (M)', ru: '🔊 Аудио NASA вкл (M)' },
+  'hud.audioOff': { zh: '🔇 Audio off (M)', en: '🔇 Audio off (M)', es: '🔇 Audio desactivado (M)', ja: '🔇 Audio off (M)', fr: '🔇 Son coupé (M)', de: '🔇 Ton aus (M)', ru: '🔇 Звук выкл (M)' },
+  'tip.audioOn': { zh: '🔊 NASA Space Audio ON (Chandra Universe of Sound)', en: '🔊 NASA Space Audio ON (Chandra Universe of Sound)', es: '🔊 Audio espacial NASA activado', ja: '🔊 NASA Space Audio ON (Chandra Universe of Sound)', fr: '🔊 Son spatial NASA activé', de: '🔊 NASA Weltraum-Audio EIN', ru: '🔊 Космический звук NASA ВКЛ' },
+  'tip.audioOff': { zh: '🔇 Space Audio OFF', en: '🔇 Space Audio OFF', es: '🔇 Audio espacial desactivado', ja: '🔇 Space Audio OFF', fr: '🔇 Son spatial coupé', de: '🔇 Weltraum-Audio AUS', ru: '🔇 Космический звук ВЫКЛ' },
   'help.toggle': { zh: 'Controls (H to close)', en: 'Controls (H to close)', es: 'Controles (H para cerrar)', ja: 'Controls (H to close)', fr: 'Contrôles (H pour fermer)', de: 'Steuerung (H zum Schließen)', ru: 'Управление (H для закрытия)' },
 
   // ──  ─────────────────────────────────────────────────────
@@ -398,7 +398,7 @@ const HELP_EN = `
         <tr><td>O / L / H</td><td>Orbit lines / labels / this help</td></tr>
         <tr><td>K</td><td>Trans-Neptunian (TNO) orbit lines (off by default)</td></tr>
         <tr><td>C</td><td>Compass</td></tr>
-        <tr><td>M</td><td>Space Audio (always active)</td></tr>
+        <tr><td>M</td><td>NASA space audio on / off</td></tr>
         <tr><td>Y</td><td>Human silhouette reference (walk mode · sense of scale)</td></tr>
         <tr><td>U</td><td>Earth–Moon true-scale comparison (diameter and distance to scale)</td></tr>
         <tr><td>Ctrl+B / Ctrl+Shift+B</td><td>Save bookmark / jump to the most recent bookmark</td></tr>

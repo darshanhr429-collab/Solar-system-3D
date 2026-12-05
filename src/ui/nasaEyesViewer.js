@@ -1080,14 +1080,6 @@ export function setupNasaEyesViewerUI({ flyTo, select }) {
     if (e.key === 'Escape' && overlay.classList.contains('active')) {
       closeModal();
     }
-    // 'M' or 'm' key toggles viewer (unless typing in input)
-    if ((e.key === 'm' || e.key === 'M') && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
-      if (overlay.classList.contains('active')) {
-        closeModal();
-      } else {
-        openModal(activeId);
-      }
-    }
   });
 
   return {

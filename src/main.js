@@ -543,8 +543,23 @@ async function init() {
   hud.loadingDone();
   startPortal.enableMissions();
 
-  // Space audio: permanently enabled & auto-unlocked on the first user gesture
+  // NASA Space Audio + Top-right small On/Off corner icon button
   audioEngine = new AudioEngine();
+  const audioCornerBtn = document.getElementById('btn-audio-toggle');
+  const syncAudioCornerBtn = (on) => {
+    if (!audioCornerBtn) return;
+    audioCornerBtn.textContent = on ? '🔊' : '🔇';
+    audioCornerBtn.classList.toggle('muted', !on);
+    audioCornerBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    audioCornerBtn.title = on ? 'NASA Space Audio: On (Click to Turn Off)' : 'NASA Space Audio: Off (Click to Turn On)';
+  };
+  audioEngine.onChange(syncAudioCornerBtn);
+  syncAudioCornerBtn(audioEngine.enabled);
+  audioCornerBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const on = audioEngine.toggle();
+    hud?.tip?.(t(on ? 'tip.audioOn' : 'tip.audioOff'));
+  });
   const unlockAudioOnGesture = () => { audioEngine?.unlock?.(); };
   for (const evt of ['pointerdown', 'mousedown', 'touchstart', 'keydown', 'wheel']) {
     window.addEventListener(evt, unlockAudioOnGesture, { capture: true, passive: true });
@@ -737,8 +752,8 @@ async function init() {
     if (e.code === 'KeyC' && !e.repeat) { e.preventDefault(); compass?.toggle(); }
     if (e.code === 'KeyM' && !e.repeat) {
       e.preventDefault();
-      audioEngine?.unlock?.();
-      hud.tip(t('tip.audioOn'));
+      const on = audioEngine?.toggle();
+      hud.tip(t(on ? 'tip.audioOn' : 'tip.audioOff'));
     }
     // I-14：（ScaleReference.toggleCompare）——
     // ，。U 。
