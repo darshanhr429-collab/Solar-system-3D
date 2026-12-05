@@ -15,5 +15,10 @@ export default defineConfig({
   },
   server: {
     host: true,
+    allowedHosts: ['solar-system-3d-zb42.onrender.com'],
+  },
+  preview: {
+    host: true,
+    allowedHosts: ['solar-system-3d-zb42.onrender.com'],
   },
 });
