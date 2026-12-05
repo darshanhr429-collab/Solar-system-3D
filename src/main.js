@@ -685,7 +685,7 @@ async function init() {
       linkGit.className = 'dir-item';
       linkGit.href = 'https://github.com/darshanhr429-collab/Solar-system-3D';
       linkGit.target = '_blank';
-      linkGit.rel = 'noopener';
+      linkGit.rel = 'noopener noreferrer';
       linkGit.style.textDecoration = 'none';
       linkGit.style.display = 'flex';
       linkGit.style.justifyContent = 'space-between';

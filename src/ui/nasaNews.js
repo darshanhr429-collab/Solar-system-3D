@@ -442,7 +442,7 @@ export function setupNasaNewsUI({ flyTo, select, toggleSatellites, orbitCam }) {
       card.className = 'nasa-card';
       card.innerHTML = `
         <div class="nasa-card-img-wrap" style="background: ${item.fallbackColor}">
-          <img class="nasa-card-img" src="${item.image}" alt="${item.title}" loading="lazy" onerror="this.style.display='none'" />
+          <img class="nasa-card-img" src="${item.image}" alt="${item.title}" loading="lazy" />
           <span class="nasa-card-tag">${item.tag}</span>
         </div>
         <div class="nasa-card-body">
@@ -462,6 +462,9 @@ export function setupNasaNewsUI({ flyTo, select, toggleSatellites, orbitCam }) {
           </div>
         </div>
       `;
+
+      const cardImg = card.querySelector('.nasa-card-img');
+      if (cardImg) cardImg.addEventListener('error', () => { cardImg.style.display = 'none'; });
 
       card.querySelector('.nasa-action-fly').addEventListener('click', () => {
         closeModal();
