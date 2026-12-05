@@ -246,10 +246,10 @@ const D = {
   'hud.errCount': { zh: '⚠ Runtime errors {n} ({tag}) · click to copy', en: '⚠ Runtime errors {n} ({tag}) · click to copy', es: '⚠ Errores {n} · clic para copiar', ja: '⚠ Runtime errors {n} ({tag}) · click to copy', fr: '⚠ Erreurs {n} · cliquer pour copier', de: '⚠ Laufzeitfehler {n} · klicken zum Kopieren', ru: '⚠ Ошибок {n} · нажмите, чтобы скопировать' },
   'hud.errHint': { zh: 'Main-loop errors were caught; the view may be incomplete', en: 'Main-loop errors were caught; the view may be incomplete', es: 'Errores capturados; la vista puede estar incompleta', ja: 'Main-loop errors were caught; the view may be incomplete', fr: "Erreurs interceptées ; l'affichage peut être incomplet", de: 'Fehler abgefangen; die Ansicht kann unvollständig sein', ru: 'Ошибки перехвачены; изображение может быть неполным' },
   'hud.errCopied': { zh: 'Error details copied', en: 'Error details copied', es: 'Detalles copiados', ja: 'Error details copied', fr: 'Détails copiés', de: 'Details kopiert', ru: 'Подробности скопированы' },
-  'hud.audioOn': { zh: '🔊 Audio on (M to mute)', en: '🔊 Audio on (M to mute)', es: '🔊 Audio activado (M para silenciar)', ja: '🔊 Audio on (M to mute)', fr: '🔊 Son activé (M pour couper)', de: '🔊 Ton an (M zum Stummschalten)', ru: '🔊 Звук вкл (M  -  выключить)' },
-  'hud.audioOff': { zh: '🔇 Audio off (M to enable)', en: '🔇 Audio off (M to enable)', es: '🔇 Audio desactivado (M para activar)', ja: '🔇 Audio off (M to enable)', fr: '🔇 Son coupé (M pour activer)', de: '🔇 Ton aus (M zum Einschalten)', ru: '🔇 Звук выкл (M  -  включить)' },
-  'tip.audioOn': { zh: '🔊 Audio on: engines, reentry, footsteps, vacuum hiss', en: '🔊 Audio on: engines, reentry, footsteps, vacuum hiss', es: '🔊 Audio activado', ja: '🔊 Audio on: engines, reentry, footsteps, vacuum hiss', fr: '🔊 Son activé', de: '🔊 Ton eingeschaltet', ru: '🔊 Звук включён' },
-  'tip.audioOff': { zh: '🔇 Audio off', en: '🔇 Audio off', es: '🔇 Audio desactivado', ja: '🔇 Audio off', fr: '🔇 Son coupé', de: '🔇 Ton ausgeschaltet', ru: '🔇 Звук выключен' },
+  'hud.audioOn': { zh: '🔊 Audio: Always On', en: '🔊 Audio: Always On', es: '🔊 Audio: Siempre activo', ja: '🔊 Audio: Always On', fr: '🔊 Audio : Toujours actif', de: '🔊 Ton: Immer an', ru: '🔊 Звук: Всегда вкл' },
+  'hud.audioOff': { zh: '🔊 Audio: Always On', en: '🔊 Audio: Always On', es: '🔊 Audio: Siempre activo', ja: '🔊 Audio: Always On', fr: '🔊 Audio : Toujours actif', de: '🔊 Ton: Immer an', ru: '🔊 Звук: Всегда вкл' },
+  'tip.audioOn': { zh: '🔊 Space audio always on: thrusters, warp motion, atmosphere & cosmic ambience', en: '🔊 Space audio always on: thrusters, warp motion, atmosphere & cosmic ambience', es: '🔊 Audio espacial siempre activo', ja: '🔊 Space audio always on: thrusters, warp motion, atmosphere & cosmic ambience', fr: '🔊 Son spatial toujours actif', de: '🔊 Weltraum-Audio immer aktiv', ru: '🔊 Космический звук всегда включён' },
+  'tip.audioOff': { zh: '🔊 Audio: Always On', en: '🔊 Audio: Always On', es: '🔊 Audio: Siempre activo', ja: '🔊 Audio: Always On', fr: '🔊 Audio : Toujours actif', de: '🔊 Ton: Immer an', ru: '🔊 Звук: Всегда вкл' },
   'help.toggle': { zh: 'Controls (H to close)', en: 'Controls (H to close)', es: 'Controles (H para cerrar)', ja: 'Controls (H to close)', fr: 'Contrôles (H pour fermer)', de: 'Steuerung (H zum Schließen)', ru: 'Управление (H для закрытия)' },
 
   // ──  ─────────────────────────────────────────────────────
@@ -398,7 +398,7 @@ const HELP_EN = `
         <tr><td>O / L / H</td><td>Orbit lines / labels / this help</td></tr>
         <tr><td>K</td><td>Trans-Neptunian (TNO) orbit lines (off by default)</td></tr>
         <tr><td>C</td><td>Compass</td></tr>
-        <tr><td>M</td><td>Sound (off by default)</td></tr>
+        <tr><td>M</td><td>Space Audio (always active)</td></tr>
         <tr><td>Y</td><td>Human silhouette reference (walk mode · sense of scale)</td></tr>
         <tr><td>U</td><td>Earth–Moon true-scale comparison (diameter and distance to scale)</td></tr>
         <tr><td>Ctrl+B / Ctrl+Shift+B</td><td>Save bookmark / jump to the most recent bookmark</td></tr>

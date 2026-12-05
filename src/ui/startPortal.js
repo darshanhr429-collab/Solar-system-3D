@@ -22,11 +22,12 @@ const STUDENT_FACTS = [
   'Saturn\'s rings are hundreds of thousands of kilometers wide, yet often thinner than a two-story house.',
 ];
 
-export function initStartPortal({ onLaunch, onEnterFreeFlight }) {
+export function initStartPortal({ onLaunch, onEnterFreeFlight, onMotion, onOpenQuiz }) {
   const startEl = document.getElementById('start');
   const canvas = document.getElementById('start-space-canvas');
   const factEl = document.getElementById('start-fact-text');
   const nextFactBtn = document.getElementById('start-fact-next');
+  const quizBtn = document.getElementById('start-quiz-btn');
   if (!startEl || !canvas) return { stop() {}, enableMissions() {} };
 
   const ctx = canvas.getContext('2d');
@@ -94,6 +95,10 @@ export function initStartPortal({ onLaunch, onEnterFreeFlight }) {
   nextFactBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     showFact(factIdx + 1);
+  });
+  quizBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onOpenQuiz?.();
   });
   const factTimer = setInterval(() => {
     if (running) showFact(factIdx + 1);
@@ -221,6 +226,8 @@ export function initStartPortal({ onLaunch, onEnterFreeFlight }) {
     pitch += (targetPitch - pitch) * Math.min(1, dt * 6);
     zoom += (targetZoom - zoom) * Math.min(1, dt * 6);
     warpBoost *= Math.exp(-dt * 2.5);
+    const motionLevel = Math.min(1, warpBoost * 0.65 + Math.abs(targetYaw - yaw) * 1.6 + Math.abs(targetPitch - pitch) * 1.6 + Math.abs(targetZoom - zoom) * 1.8 + (dragging ? 0.5 : 0) + (keys.size > 0 ? 0.55 : 0));
+    onMotion?.(dt, motionLevel);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);

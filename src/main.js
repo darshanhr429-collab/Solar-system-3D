@@ -64,6 +64,7 @@ import { createCameraFeel } from './engine/cameraFeel.js';
 import { bootstrapRenderer } from './engine/rendererBootstrap.js';
 import { createEarthMapOverlay } from './scene/earthMapOverlay.js';
 import { initStartPortal } from './ui/startPortal.js';
+import { setupSpaceQuizUI } from './ui/spaceQuiz.js';
 
 const renderBoot = await bootstrapRenderer({
   canvas: document.getElementById('app'), create: options => new THREE.WebGLRenderer(options),
@@ -251,7 +252,7 @@ const LABEL_CLICK_WINDOW = 250;
 
 // （#3-#55 ）
 let audioEngine, compass, scaleRef, bookmarks, tourSystem, narrator, teacherToolkit, eclipseSystem, webxr;
-let apolloLandmarks, roverSites, earthSatellites, earthMapOverlay, earthMapBar, indiaDevBadge, nasaNewsUI, userGuideUI;
+let apolloLandmarks, roverSites, earthSatellites, earthMapOverlay, earthMapBar, indiaDevBadge, nasaNewsUI, userGuideUI, spaceQuizUI;
 let earthMapState = { mode: 'auto', effectiveLayer: 'space', active: false, alpha: 0, zoomZ: 0, latDeg: 0, lonDeg: 0, altKm: 20000 };
 
 init();
@@ -466,7 +467,7 @@ async function init() {
       switchToFly:    switchToFly,
       switchToOrbit:  switchToOrbit,
       toggleOrbits:   () => { orbitLinesOn = !orbitLinesOn; },
-      toggleAudio:    () => { audioEngine?.toggle(); },
+      toggleAudio:    () => { audioEngine?.unlock?.(); },
       warpUp:         () => hud.warpUp(),
       warpDown:       () => hud.warpDown(),
     });
@@ -491,17 +492,29 @@ async function init() {
 
   const startPortal = initStartPortal({
     onLaunch: (targetId) => {
+      audioEngine?.unlock?.();
       startPortal.stop();
       hud.hideStart();
       if (targetId && targetId !== 'earth') flyTo(targetId);
     },
     onEnterFreeFlight: () => {
+      audioEngine?.unlock?.();
       startPortal.stop();
       hud.hideStart();
       if (appMode !== 'fly') switchToFly();
     },
+    onMotion: (dt, motionLevel) => {
+      if (!audioEngine?.ctx) return;
+      audioEngine.setMode('orbit', { inAtmosphere: false, underwater: false });
+      audioEngine.update(dt, { motionIntensity: motionLevel, flying: false, walking: false, submerged: false });
+    },
+    onOpenQuiz: () => {
+      audioEngine?.unlock?.();
+      spaceQuizUI?.open?.();
+    },
   });
   document.getElementById('start-btn').addEventListener('click', () => {
+    audioEngine?.unlock?.();
     startPortal.stop();
     hud.hideStart();
   });
@@ -530,9 +543,12 @@ async function init() {
   hud.loadingDone();
   startPortal.enableMissions();
 
-  // ── （#3-#55 ）──────────────────────────────
-  // （#4, #32）：，
+  // Space audio: permanently enabled & auto-unlocked on the first user gesture
   audioEngine = new AudioEngine();
+  const unlockAudioOnGesture = () => { audioEngine?.unlock?.(); };
+  for (const evt of ['pointerdown', 'mousedown', 'touchstart', 'keydown', 'wheel']) {
+    window.addEventListener(evt, unlockAudioOnGesture, { capture: true, passive: true });
+  }
 
   // 3D （#37）：
   compass = new Compass(document.body);
@@ -653,6 +669,20 @@ async function init() {
       select: (id) => select(id),
     });
   } catch (e) { console.error('[NASA Eyes Viewer UI]', e); }
+  try {
+    spaceQuizUI = setupSpaceQuizUI({
+      flyTo: (id) => {
+        startPortal?.stop?.();
+        hud?.hideStart?.();
+        flyTo(id);
+      },
+      select: (id) => select(id),
+      audioEngine,
+    });
+    document.getElementById('btn-space-quiz')?.addEventListener('click', () => {
+      spaceQuizUI?.open?.();
+    });
+  } catch (e) { console.error('[Space Quiz UI]', e); }
 
   // Space Missions & Educational Tools inside Directory Drawer
   try {
@@ -681,6 +711,12 @@ async function init() {
       btnGuide.addEventListener('click', () => { userGuideUI?.openPdf?.(); });
       det.appendChild(btnGuide);
 
+      const btnQuiz = document.createElement('button');
+      btnQuiz.className = 'dir-item';
+      btnQuiz.innerHTML = `🧠 Student Space Quiz <span>(12 Qs)</span>`;
+      btnQuiz.addEventListener('click', () => { spaceQuizUI?.open?.(); });
+      det.appendChild(btnQuiz);
+
       const linkGit = document.createElement('a');
       linkGit.className = 'dir-item';
       linkGit.href = 'https://github.com/darshanhr429-collab/Solar-system-3D';
@@ -701,8 +737,8 @@ async function init() {
     if (e.code === 'KeyC' && !e.repeat) { e.preventDefault(); compass?.toggle(); }
     if (e.code === 'KeyM' && !e.repeat) {
       e.preventDefault();
-      const on = audioEngine?.toggle();
-      hud.tip(t(on ? 'tip.audioOn' : 'tip.audioOff'));
+      audioEngine?.unlock?.();
+      hud.tip(t('tip.audioOn'));
     }
     // I-14：（ScaleReference.toggleCompare）——
     // ，。U 。
@@ -749,7 +785,7 @@ async function init() {
     }
   } catch { /* Non-browser location environment */ }
 
-  window.__game = { get __nearest() { return nearestCache; }, ship, simClock, overlayScene, overlayCam, cockpit, shipModel, select, flyTo, orbitCam, orbitEnv, builder, registry, input, terrainMgr, camera, getMode: () => appMode, setOrbitLinesVisible: (v) => { orbitLinesOn = v; }, audioEngine, compass, scaleRef, bookmarks, tourSystem, narrator, teacherToolkit, eclipseSystem, webxr, smallBodies, quality: QUALITY, ephemerisLoader, renderer, composer, apolloLandmarks, roverSites, earthSatellites, earthMapOverlay, nasaNewsUI, userGuideUI, sky, labels, tnoScene, comets, oortCloud, milkyWay };
+  window.__game = { get __nearest() { return nearestCache; }, ship, simClock, overlayScene, overlayCam, cockpit, shipModel, select, flyTo, orbitCam, orbitEnv, builder, registry, input, terrainMgr, camera, getMode: () => appMode, setOrbitLinesVisible: (v) => { orbitLinesOn = v; }, audioEngine, compass, scaleRef, bookmarks, tourSystem, narrator, teacherToolkit, eclipseSystem, webxr, smallBodies, quality: QUALITY, ephemerisLoader, renderer, composer, apolloLandmarks, roverSites, earthSatellites, earthMapOverlay, nasaNewsUI, userGuideUI, spaceQuizUI, sky, labels, tnoScene, comets, oortCloud, milkyWay };
   renderer.setAnimationLoop(loop);
 
   // ── ：// ──
@@ -1144,6 +1180,7 @@ function pickBody(cx, cy) {
 function flyTo(id, fromId = null) {
   if (!registry.has(id)) return;
   select(id);
+  audioEngine?.playFlyWhoosh?.(1.0);
   if (appMode !== 'orbit') {
     // Take over from ship/walk mode to orbit mode with continuous orientation
     const focus = nearestCache?.id ?? 'sun';
@@ -1681,6 +1718,31 @@ function loop() {
         _audioPan += (rollIn * 0.55 - _audioPan) * Math.min(dtReal * 3, 1);
         audioEngine.setPan?.(_audioPan);
       }
+      const prevAudioPos = loop._prevAudioPos ?? (loop._prevAudioPos = Float64Array.from(ship.posKm));
+      const dPosKm = Math.hypot(
+        ship.posKm[0] - prevAudioPos[0],
+        ship.posKm[1] - prevAudioPos[1],
+        ship.posKm[2] - prevAudioPos[2]
+      );
+      prevAudioPos[0] = ship.posKm[0];
+      prevAudioPos[1] = ship.posKm[1];
+      prevAudioPos[2] = ship.posKm[2];
+      const frameSpeedKmS = dPosKm / Math.max(dtReal, 1e-4);
+      const navKeysActive = input.down('KeyW') || input.down('KeyS') || input.down('KeyA') || input.down('KeyD')
+        || input.down('ArrowUp') || input.down('ArrowDown') || input.down('ArrowLeft') || input.down('ArrowRight')
+        || input.down('KeyR') || input.down('KeyF');
+      const relScaleKm = Math.max(nearest?.distSurface ?? 0, nearest?.radiusKm ?? 0, 100);
+      const orbitMoveFrac = appMode === 'orbit' ? Math.min(1, frameSpeedKmS / (relScaleKm * 1.4)) : 0;
+      const inputDrive = (input.drag.active ? 0.45 : 0)
+        + (input.pan.active ? 0.55 : 0)
+        + (Math.abs(input.wheel) > 0.01 ? Math.min(0.85, Math.abs(input.wheel) * 0.4) : 0)
+        + (navKeysActive ? 0.5 : 0)
+        + (orbitCam.flight ? 0.85 : 0);
+      const shipDrive = appMode === 'fly'
+        ? Math.max(ship.vel.length() > 1e-6 ? 0.45 : 0, Math.min(1, Math.log10(1 + ship.vel.length() * 1000) / 7))
+        : 0;
+      const motionIntensity = Math.min(1, Math.max(orbitMoveFrac, inputDrive, shipDrive));
+
       const nearestBody = nearest ? builder.bodies.get(nearest.id) : null;
       const atm = nearestBody?.phys?.atmosphere;
       const inAtmo = !!(atm && nearest.distSurface < atm.heightKm);
@@ -1690,7 +1752,11 @@ function loop() {
         underwater: !!ship.walk?.submerged,
         surface: ship.audioState?.surfaceType || 'rock',
       });
-      audioEngine.update(dtReal, ship.audioState);
+      audioEngine.update(dtReal, {
+        ...ship.audioState,
+        motionIntensity,
+        spaceSpeedKmS: frameSpeedKmS,
+      });
     }
   } catch (e) { console.error('[audioEngine]', e); }
 

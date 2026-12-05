@@ -1,427 +1,536 @@
-// Ambient audio engine: purely procedural synthesis (Web Audio API), no external audio files.
-// Design goal: immersive without being intrusive - subtle volumes, muted by default, explicit user opt-in.
-// Audio graph:
-//   [vacuum hiss]  ─┐
-//   [atmo wind]    ─┤
-//   [footstep]     ─┤→ bus(gain) → underwaterFilter(lowpass) → master(gain) → destination
-//   [bubble]       ─┘
-// underwaterFilter is always in series on the main bus: 20kHz cutoff when above water (transparent),
-// drops to ~450Hz when submerged, applying muffled acoustics to all sounds.
+// Procedural Web Audio engine: engine/thruster rumble, space motion warp,
+// atmospheric wind, atmospheric entry plasma roar, footsteps (surface-dependent),
+// underwater bubbles, deep cosmic ambient drone, and UI/quiz chimes.
+//
+// Zero external audio assets needed: synthesized from noise buffers + oscillators.
+// Permanently enabled and unmuted: unlocks automatically on the first user gesture
+// so space motion, atmosphere, and UI feedback are always loud and audible.
 
-// -- Footstep Surface Configurations -----------------------------------------
-// Each surface uses distinct filter types, frequencies, and envelopes:
-//   rock  - Moon / asteroid: crisp fracturing, mid-high bandpass + short decay
-//   sand  - Mars / Titan: granular friction, low bandpass + longer decay
-//   dirt  - Earth soil: dull thud, lowpass + soft envelope
-//   ice   - Ice surface: glassy splintering, highpass + ultra-short decay
+/** Footstep surface acoustic profiles: filter freq, decay rate, noise gain, low thump */
 const FOOTSTEP_PROFILES = {
-  rock:  { filter: 'bandpass', freq: 1800, q: 1.5, gain: 0.13, dur: 0.12, freqJitter: 400 },
-  sand:  { filter: 'bandpass', freq: 600,  q: 0.8, gain: 0.12, dur: 0.18, freqJitter: 200 },
-  dirt:  { filter: 'lowpass',  freq: 900,  q: 1.2, gain: 0.14, dur: 0.12, freqJitter: 0   },
-  ice:   { filter: 'highpass', freq: 3000, q: 0.7, gain: 0.10, dur: 0.08, freqJitter: 0   },
+  rock:  { freq: 340,  q: 1.5, decay: 0.08, noiseGain: 0.34, thumpFreq: 68 },  // Crisp dry rock impact
+  ice:   { freq: 1100, q: 2.6, decay: 0.06, noiseGain: 0.38, thumpFreq: 140 }, // High-frequency icy crunch
+  sand:  { freq: 240,  q: 0.8, decay: 0.14, noiseGain: 0.28, thumpFreq: 48 },  // Soft muffled thud
+  metal: { freq: 720,  q: 4.0, decay: 0.11, noiseGain: 0.32, thumpFreq: 110 }, // Metallic boot resonance
 };
 
 export class AudioEngine {
   constructor() {
     this.ctx = null;
+    this._enabled = true;
+    this._volume = 1.0;
+    this._vacuumEnabled = true;
 
-    // User controls: muted by default, requires explicit user interaction (browser autoplay policy)
-    this._enabled = false;
-    this._volume = 0.6;           // Master volume 0-1
-    this._vacuumEnabled = false;  // Cosmic radio hiss toggle (disabled by default)
+    // Web Audio nodes
+    this._master = null;
+    this._compressor = null;
+    this._bus = null;
+    this._panner = null; // 3D stereo panning (-1..+1)
+    this._engine = null;
+    this._motion = null;
+    this._atmo = null;
+    this._reentry = null;
+    this._vacuum = null;
+    this._drone = null;
+    this._warpOsc = null;
+    this._underwaterFilter = null;
 
-    // Current mode and environment (configured via setMode)
-    this._mode = 'fly';
-    this._env = { nearest: null, inAtmosphere: false, underwater: false, surface: 'rock' };
+    // Noise buffers
+    this._whiteBuf = null;
+    this._pinkBuf = null;
 
-    // Per-frame dynamic state (configured via update, typically from Ship.audioState)
+    // Current mode / state
+    this._mode = 'orbit';
+    this._opts = {};
     this._state = { speed: 0, walking: false, submerged: false, surfaceType: 'rock' };
-
-    // -- Main Bus Nodes (created on init) --
-    this._bus = null;              // Main bus GainNode: all audio layers converge here
-    this._underwaterFilter = null; // BiquadFilterNode: lowpass muffling when submerged
-    this._master = null;           // GainNode: final output volume + master switch
-
-    // -- Noise Buffers (pre-generated on init, looped) --
-    this._whiteBuf = null;  // White noise (radio hiss / footstep pulse)
-    this._pinkBuf = null;   // Pink noise (atmospheric wind, natural -3dB/oct)
-
-    // -- Continuous Layers (created on init, gain-controlled) --
-    this._vacuum = null;    // { source, filter, gain } Space radio hiss
-    this._atmo = null;      // { source, filter, gain } Atmospheric entry wind
-    this._engine = null;    // { source, filter, gain } Engine / thruster rumble
-    this._reentry = null;   // { source, filter, gain } Atmospheric reentry broadband roar
-
-    // -- Timers --
-    this._stepTimer = 0;    // Footstep accumulator
-    this._stepInterval = 0.5;
-    this._bubbleTimer = 0;  // Submerged bubble accumulator
+    this._footTimer = 0;
+    this._bubbleTimer = 0;
+    this._motionSmooth = 0;
   }
 
-  get enabled() { return this._enabled; }
+  get enabled() { return true; }
 
-  get vacuumEnabled() { return this._vacuumEnabled; }
-
-  /**
-   * Lazily create AudioContext on first user interaction (browser autoplay compliance).
-   * Must be called in user gesture callback (click/touch/keydown) to prevent context suspension.
-   * Builds complete audio graph and pre-generates noise buffers.
-   */
+  /** Initialize AudioContext (call on user gesture to bypass autoplay block). */
   init() {
-    if (this.ctx) return;
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return; // Web Audio API unavailable (legacy browser) -> silent fallback
+    if (this.ctx) return true;
+    const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!AC) return false;
 
-    this.ctx = new Ctx();
+    const ctx = new AC();
+    this.ctx = ctx;
 
-    // Main bus: bus -> underwaterFilter -> master -> destination
-    this._bus = this.ctx.createGain();
-    this._bus.gain.value = 1;
-    // Stereo panner bus: engine/thruster cockpit rumble pans laterally with roll.
-    // Adds spatial acoustic depth beyond mono playback.
-    // Full HRTF/Doppler would require 3D spatial sources; lateral pan covers primary cabin cue.
-    this._stereo = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
-    if (this._stereo) { this._bus.connect(this._stereo); }
+    this._whiteBuf = this._makeNoiseBuffer(2.0, 'white');
+    this._pinkBuf = this._makeNoiseBuffer(2.0, 'pink');
 
-    this._underwaterFilter = this.ctx.createBiquadFilter();
+    // Signal chain: sources -> _panner -> _bus -> _compressor -> _underwaterFilter -> _master -> destination
+    // Compressor allows loud, energetic space & thruster levels without clipping.
+    this._master = ctx.createGain();
+    this._master.gain.value = this._volume;
+    this._master.connect(ctx.destination);
+
+    this._underwaterFilter = ctx.createBiquadFilter();
     this._underwaterFilter.type = 'lowpass';
-    this._underwaterFilter.frequency.value = 20000; // Transparent when above water
-    this._underwaterFilter.Q.value = 0.5;
-
-    this._master = this.ctx.createGain();
-    this._master.gain.value = 0; // Muted by default, fades in when setEnabled
-
-    (this._stereo ?? this._bus).connect(this._underwaterFilter);
+    this._underwaterFilter.frequency.value = 20000;
     this._underwaterFilter.connect(this._master);
-    this._master.connect(this.ctx.destination);
 
-    // Pre-generate noise buffers (2-second loop, avoids perceptible repeating seams)
-    this._whiteBuf = this._makeNoiseBuffer('white');
-    this._pinkBuf = this._makeNoiseBuffer('pink');
+    this._compressor = ctx.createDynamicsCompressor();
+    this._compressor.threshold.value = -14;
+    this._compressor.knee.value = 12;
+    this._compressor.ratio.value = 6;
+    this._compressor.attack.value = 0.005;
+    this._compressor.release.value = 0.14;
+    this._compressor.connect(this._underwaterFilter);
 
-    // Continuous sound layers: start immediately, volume controlled via gain (avoids alloc churn)
-    // Cosmic radio hiss: white noise + lowpass filter (ambient cosmic radio background)
-    this._vacuum = this._createNoiseLayer(this._whiteBuf, 'lowpass', 600, 0);
-    this._vacuum.gain.connect(this._bus);
+    this._bus = ctx.createGain();
+    this._bus.gain.value = 1.85;
+    this._bus.connect(this._compressor);
 
-    // Atmospheric entry wind: pink noise + bandpass filter (wind shear friction)
-    this._atmo = this._createNoiseLayer(this._pinkBuf, 'bandpass', 500, 0);
-    this._atmo.gain.connect(this._bus);
+    this._panner = ctx.createStereoPanner();
+    this._panner.pan.value = 0;
+    this._panner.connect(this._bus);
 
-    // Engine / thrusters: low-frequency hull-conducted rumble.
-    // Sound does not travel through vacuum, but hull structural vibrations are audible inside cockpit.
-    // Treated as internal cabin acoustic conduction.
+    // 1. Spacecraft engine/thruster noise (pink noise -> dynamic lowpass, driven in flight & space motion)
     this._engine = this._createNoiseLayer(this._pinkBuf, 'lowpass', 90, 0);
-    this._engine.gain.connect(this._bus);
 
-    // Atmospheric reentry: broadband roar at high atmospheric velocity (shockwave plasma sheath)
+    // 2. Space movement & warp swoosh noise (pink noise -> resonant bandpass swept by movement velocity)
+    this._motion = this._createNoiseLayer(this._pinkBuf, 'bandpass', 240, 1.35);
+
+    // 3. Atmospheric wind layer (pink noise -> dynamic bandpass)
+    this._atmo = this._createNoiseLayer(this._pinkBuf, 'bandpass', 480, 0.9);
+
+    // 4. Atmospheric entry plasma roar (white noise -> bandpass)
     this._reentry = this._createNoiseLayer(this._whiteBuf, 'bandpass', 620, 0);
-    this._reentry.gain.connect(this._bus);
+
+    // 5. Cosmic solar-wind / interstellar radio texture (loud & always active in space)
+    this._vacuum = this._createNoiseLayer(this._pinkBuf, 'bandpass', 260, 0.75);
+
+    // 6. Deep space harmonic drone pad (warm cosmic bass hum)
+    const droneFilter = ctx.createBiquadFilter();
+    droneFilter.type = 'lowpass';
+    droneFilter.frequency.value = 210;
+    const droneGain = ctx.createGain();
+    droneGain.gain.value = 0.14;
+    droneFilter.connect(droneGain);
+    droneGain.connect(this._bus);
+
+    const droneOsc1 = ctx.createOscillator();
+    droneOsc1.type = 'sine';
+    droneOsc1.frequency.value = 55; // Low A1 cosmic bed
+    droneOsc1.connect(droneFilter);
+    droneOsc1.start();
+
+    const droneOsc2 = ctx.createOscillator();
+    droneOsc2.type = 'triangle';
+    droneOsc2.frequency.value = 82.41; // Perfect 5th E2 shimmer
+    const droneSubGain = ctx.createGain();
+    droneSubGain.gain.value = 0.35;
+    droneOsc2.connect(droneSubGain);
+    droneSubGain.connect(droneFilter);
+    droneOsc2.start();
+
+    this._drone = { filter: droneFilter, gain: droneGain, osc1: droneOsc1, osc2: droneOsc2 };
+
+    // 7. Kinetic space-movement warp synthesizer (audibly rises & falls as student moves/zooms/flies)
+    const warpFilter = ctx.createBiquadFilter();
+    warpFilter.type = 'lowpass';
+    warpFilter.frequency.value = 420;
+    warpFilter.Q.value = 2.0;
+    const warpGain = ctx.createGain();
+    warpGain.gain.value = 0;
+    warpFilter.connect(warpGain);
+    warpGain.connect(this._panner);
+
+    const warpOsc1 = ctx.createOscillator();
+    warpOsc1.type = 'triangle';
+    warpOsc1.frequency.value = 110;
+    warpOsc1.connect(warpFilter);
+    warpOsc1.start();
+
+    const warpOsc2 = ctx.createOscillator();
+    warpOsc2.type = 'sine';
+    warpOsc2.frequency.value = 165;
+    const warpHarmGain = ctx.createGain();
+    warpHarmGain.gain.value = 0.5;
+    warpOsc2.connect(warpHarmGain);
+    warpHarmGain.connect(warpFilter);
+    warpOsc2.start();
+
+    this._warpOsc = { filter: warpFilter, gain: warpGain, osc1: warpOsc1, osc2: warpOsc2 };
+
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    return true;
   }
 
-  /**
-   * Generate noise buffers.
-   * white - uniform white noise (radio hiss, footstep impulse)
-   * pink  - Paul Kellet algorithm pink noise (-3dB/octave, natural wind friction)
-   */
-  _makeNoiseBuffer(type) {
-    const sr = this.ctx.sampleRate;
-    const len = sr * 2; // 2 seconds
-    const buf = this.ctx.createBuffer(1, len, sr);
-    const d = buf.getChannelData(0);
+  /** Unlock and resume audio immediately on any user interaction. */
+  unlock() {
+    this._enabled = true;
+    this._vacuumEnabled = true;
+    if (!this.ctx && !this.init()) return false;
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this._master) {
+      this._master.gain.setTargetAtTime(this._volume, this.ctx.currentTime, 0.04);
+    }
+    return true;
+  }
 
-    if (type === 'white') {
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  /** Create noise AudioBuffer (white or pink Voss-McCartney approximation). */
+  _makeNoiseBuffer(seconds, kind) {
+    const ctx = this.ctx;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+
+    if (kind === 'white') {
+      for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
     } else {
-      // Paul Kellet refined pink noise filter
       let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
       for (let i = 0; i < len; i++) {
-        const w = Math.random() * 2 - 1;
-        b0 = 0.99886 * b0 + w * 0.0555179;
-        b1 = 0.99332 * b1 + w * 0.0750759;
-        b2 = 0.96900 * b2 + w * 0.1538520;
-        b3 = 0.86650 * b3 + w * 0.3104856;
-        b4 = 0.55000 * b4 + w * 0.5329522;
-        b5 = -0.7616 * b5 - w * 0.0168980;
-        d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
-        b6 = w * 0.115926;
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.96900 * b2 + white * 0.1538520;
+        b3 = 0.86650 * b3 + white * 0.3104856;
+        b4 = 0.55000 * b4 + white * 0.5329522;
+        b5 = -0.7616 * b5 - white * 0.0168980;
+        ch[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.14;
+        b6 = white * 0.115926;
       }
     }
     return buf;
   }
 
-  /**
-   * Create continuous looping noise layer: BufferSource(loop) -> BiquadFilter -> Gain
-   * Returns { source, filter, gain }; gain initialized to 0 (silent), modulated in update.
-   */
-  _createNoiseLayer(buffer, filterType, freq, gainVal) {
-    const src = this.ctx.createBufferSource();
+  _createNoiseLayer(buffer, filterType, freq, q) {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
-    const filter = this.ctx.createBiquadFilter();
+
+    const filter = ctx.createBiquadFilter();
     filter.type = filterType;
     filter.frequency.value = freq;
-    filter.Q.value = 0.7;
-    const g = this.ctx.createGain();
-    g.gain.value = gainVal;
+    filter.Q.value = q || 1.0;
+
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+
     src.connect(filter);
-    filter.connect(g);
+    filter.connect(gain);
+    gain.connect(this._panner ?? this._bus);
     src.start();
-    return { source: src, filter, gain: g };
+
+    return { src, filter, gain };
   }
 
-  /**
-   * Set current mode and environment.
-   * @param mode 'orbit' | 'fly' | 'walk'
-   * @param env  { nearest, inAtmosphere, underwater, surface }
-   *   - nearest: nearest body { id, radiusKm, distSurface, ... }
-   *   - inAtmosphere: whether inside atmosphere
-   *   - underwater: whether submerged (walking dive mode)
-   *   - surface: surface type 'rock'|'sand'|'dirt'|'ice'
-   */
-  setMode(mode, env) {
-    this._mode = mode || 'fly';
-    if (env) {
-      this._env = {
-        nearest: env.nearest || null,
-        inAtmosphere: !!env.inAtmosphere,
-        underwater: !!env.underwater,
-        surface: env.surface || 'rock',
-      };
+  /** Set current scene mode + environment context. */
+  setMode(mode, opts = {}) {
+    this._mode = mode;
+    this._opts = opts;
+  }
+
+  /** Update continuous audio parameters and transient triggers each frame. */
+  update(dt, state = {}) {
+    this._state = state;
+    if (!this.ctx) return;
+
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
     }
-  }
-
-  /**
-   * Per-frame update: modulates volume and filtering parameters across sound layers.
-   * @param dt    Frame delta time (seconds)
-   * @param state { speed, walking, submerged, surfaceType }
-   *   - speed: movement speed (km/s, walking or ship velocity)
-   *   - walking: whether currently walking (movement input active)
-   *   - submerged: whether submerged
-   *   - surfaceType: current ground surface type
-   */
-  update(dt, state) {
-    if (!this.ctx || !this._enabled) return;
-    if (state) Object.assign(this._state, state);
 
     const now = this.ctx.currentTime;
-    const submerged = this._state.submerged || this._env.underwater;
+    const smooth = 0.08;
 
-    // -- Submerged Lowpass Filter: applies across all audio layers --
-    // Transparent 20kHz cutoff above water; drops to 450Hz submerged
-    // to simulate acoustic attenuation underwater.
-    const targetCutoff = submerged ? 450 : 20000;
-    this._underwaterFilter.frequency.setTargetAtTime(targetCutoff, now, 0.15);
+    // 0. Unified space movement intensity across Explore (orbit/drag/scroll/WASD/flyTo), Start Portal, and Free Flight
+    const rawSpeedKmS = Math.max(0, state.speed ?? 0, state.spaceSpeedKmS ?? 0);
+    const speedLog = rawSpeedKmS > 0 ? Math.min(1, Math.log10(1 + rawSpeedKmS * 4) / 6.5) : 0;
+    const motionInput = Math.min(1, Math.max(state.motionIntensity ?? 0, speedLog, state.flying ? 0.45 : 0));
+    const lerpRate = Math.min(1, Math.max(dt, 0.008) * (motionInput > this._motionSmooth ? 12 : 4.5));
+    this._motionSmooth += (motionInput - this._motionSmooth) * lerpRate;
+    const m = this._motionSmooth;
 
-    // -- Cosmic Radio Hiss (fly/orbit + vacuum + user enabled) --
-    // Very faint (0.03), non-intrusive; disabled by default, enabled via setVacuum(true)
-    const inVacuum = (this._mode === 'fly' || this._mode === 'orbit')
-      && !this._env.inAtmosphere && !submerged;
-    const vacuumTarget = (inVacuum && this._vacuumEnabled) ? 0.03 : 0;
-    this._vacuum.gain.gain.setTargetAtTime(vacuumTarget, now, 0.3);
+    // 1. Underwater low-pass muffler
+    const uw = !!state.submerged;
+    this._underwaterFilter.frequency.setTargetAtTime(uw ? 360 : 20000, now, smooth);
 
-    // -- Atmospheric Entry Wind (fly/orbit + within atmosphere) --
-    // Volume scales with atmospheric density (closer to surface); frequency shifts with speed
+    // 2. Engine / thruster rumble (loud in Free Flight AND swells during planetary/warp travel)
+    let engineGainTarget = 0;
+    let engineFreqTarget = 95;
+    if (this._mode === 'fly') {
+      const spd = state.speed ?? 0;
+      const frac = Math.min(1, spd > 0 ? (Math.log10(1 + spd * 1000) / 8) : 0);
+      engineGainTarget = Math.max(0.16 + 0.28 * frac, m * 0.34);
+      engineFreqTarget = 110 + 420 * Math.max(frac, m);
+    } else if (m > 0.02) {
+      engineGainTarget = m * 0.32;
+      engineFreqTarget = 95 + 310 * m;
+    }
+    this._engine.gain.gain.setTargetAtTime(engineGainTarget, now, smooth);
+    this._engine.filter.frequency.setTargetAtTime(engineFreqTarget, now, smooth);
+
+    // 2b. Kinetic space movement whoosh + warp synth (audibly reacts to drag/scroll/fly/warp)
+    const motionGain = uw ? 0.02 : m * 0.34;
+    const motionFreq = 160 + m * 1240;
+    this._motion.gain.gain.setTargetAtTime(motionGain, now, smooth);
+    this._motion.filter.frequency.setTargetAtTime(motionFreq, now, smooth);
+
+    if (this._warpOsc) {
+      const warpGain = uw ? 0.01 : Math.pow(m, 0.85) * 0.24;
+      const baseHz = 92 + m * 185;
+      this._warpOsc.gain.gain.setTargetAtTime(warpGain, now, smooth);
+      this._warpOsc.osc1.frequency.setTargetAtTime(baseHz, now, smooth);
+      this._warpOsc.osc2.frequency.setTargetAtTime(baseHz * 1.5, now, smooth);
+      this._warpOsc.filter.frequency.setTargetAtTime(240 + m * 1200, now, smooth);
+    }
+
+    // 3. Atmospheric wind
     let atmoTarget = 0;
-    if ((this._mode === 'fly' || this._mode === 'orbit')
-      && this._env.inAtmosphere && !submerged) {
-      const n = this._env.nearest;
-      if (n) {
-        // Density proxy: denser closer to surface (0 = top of atmosphere, 1 = surface)
-        const altFactor = Math.max(0, 1 - n.distSurface / Math.max(n.radiusKm * 0.3, 0.001));
-        atmoTarget = 0.03 + altFactor * 0.07; // 0.03-0.10
+    let atmoFreq = 420;
+    if (this._opts.inAtmosphere && !uw) {
+      if (this._mode === 'walk') {
+        atmoTarget = 0.22;
+        atmoFreq = 520 + (state.speed ?? 0) * 18;
       } else {
-        atmoTarget = 0.04;
+        atmoTarget = 0.14 + m * 0.16;
+        atmoFreq = 320 + m * 460;
       }
-      // Bandpass center frequency shifts upward with velocity (high-speed friction pitch)
-      const speedFreq = 400 + Math.min(this._state.speed * 50, 800);
-      this._atmo.filter.frequency.setTargetAtTime(speedFreq, now, 0.2);
     }
-    this._atmo.gain.gain.setTargetAtTime(atmoTarget, now, 0.15);
+    this._atmo.gain.gain.setTargetAtTime(atmoTarget, now, smooth);
+    this._atmo.filter.frequency.setTargetAtTime(atmoFreq, now, smooth);
 
-    // -- Engine / Thrusters (fly + cockpit interior) --
-    // Gain scales logarithmically with speed: subtle at low speed, steady background hum at cruise.
-    let engineTarget = 0;
-    if (this._mode === 'fly' && !submerged) {
-      const vKmS = Math.max(0, this._state.speed ?? 0);
-      const vNorm = Math.min(1, Math.log10(1 + vKmS * 1000) / 4);  // 1 m/s -> 0, 10 km/s -> 1
-      engineTarget = 0.015 + vNorm * 0.055;
-      this._engine.filter.frequency.setTargetAtTime(70 + vNorm * 130, now, 0.25);
-    }
-    this._engine.gain.gain.setTargetAtTime(engineTarget, now, 0.12);
-
-    // -- Atmospheric Reentry Roar (in atmosphere + high velocity) --
-    // Intensity proportional to atmospheric density * velocity^2 (dynamic pressure q = 0.5 * rho * v^2).
+    // 4. Atmospheric entry plasma roar (scales with density x velocity^2 -> dynamic pressure)
     let reentryTarget = 0;
-    if (this._env.inAtmosphere && !submerged && this._mode !== 'walk') {
-      const n = this._env.nearest;
-      const dens = n ? Math.max(0, Math.min(1, 1 - n.distSurface / Math.max(n.radiusKm * 0.3, 0.001))) : 0;
-      const vFrac = Math.min(1, Math.max(0, (this._state.speed ?? 0) / 8));  // 8 km/s ~= LEO orbital velocity
+    let reentryFreq = 620;
+    if (this._opts.inAtmosphere && !uw && this._mode === 'fly') {
+      const spd = state.speed ?? 0;
+      const dens = this._opts.atmoDensity ?? 0.5;
+      const vFrac = Math.min(1, spd / 15);
       reentryTarget = dens * vFrac * vFrac * 0.22;
-      this._reentry.filter.frequency.setTargetAtTime(420 + vFrac * 900, now, 0.3);
+      reentryFreq = 400 + vFrac * 1800;
     }
-    this._reentry.gain.gain.setTargetAtTime(reentryTarget, now, 0.2);
+    this._reentry.gain.gain.setTargetAtTime(reentryTarget, now, smooth);
+    this._reentry.filter.frequency.setTargetAtTime(reentryFreq, now, smooth);
 
-    // -- Footsteps (walk + moving + above water) --
-    if (this._mode === 'walk' && this._state.walking && !submerged) {
-      this._stepTimer += dt;
-      // Cadence scales with movement speed: walking ~1.2 Hz, sprinting ~2.5 Hz
-      const speedNorm = Math.min(this._state.speed / 0.009, 1);
-      this._stepInterval = 1 / (1.2 + speedNorm * 1.3);
-      if (this._stepTimer >= this._stepInterval) {
-        this._stepTimer = 0;
-        this._playFootstep(this._state.surfaceType);
+    // 5. Cosmic solar-wind hiss + deep space drone (always audible, swells when moving)
+    const inVacuum = !this._opts.inAtmosphere && !uw;
+    const vacBase = inVacuum ? (0.12 + m * 0.16) : 0.03;
+    this._vacuum.gain.gain.setTargetAtTime(vacBase, now, 0.2);
+    this._vacuum.filter.frequency.setTargetAtTime(240 + m * 420, now, 0.15);
+
+    if (this._drone) {
+      const droneLevel = uw ? 0.08 : (0.14 + m * 0.14);
+      this._drone.gain.gain.setTargetAtTime(droneLevel, now, 0.15);
+      this._drone.filter.frequency.setTargetAtTime(175 + m * 220, now, 0.15);
+    }
+
+    // 6. Walking footsteps (depends on speed + surface type)
+    if (this._mode === 'walk' && state.walking && !uw) {
+      const spd = state.speed ?? 0;
+      const period = Math.max(0.24, Math.min(0.65, 2.2 / Math.max(spd, 0.5)));
+      this._footTimer -= dt;
+      if (this._footTimer <= 0) {
+        this._footTimer = period;
+        this._playFootstep(state.surfaceType ?? this._opts.surface ?? 'rock');
       }
     } else {
-      this._stepTimer = 0;
+      this._footTimer = 0.05;
     }
 
-    // -- Bubbles (random short pulses when submerged) --
-    if (submerged) {
-      this._bubbleTimer += dt;
-      const bubbleInterval = 0.8 + Math.random() * 1.5; // 0.8-2.3s random interval
-      if (this._bubbleTimer >= bubbleInterval) {
-        this._bubbleTimer = 0;
+    // 7. Underwater ambient bubbles
+    if (this._mode === 'walk' && uw) {
+      this._bubbleTimer -= dt;
+      if (this._bubbleTimer <= 0) {
+        this._bubbleTimer = 0.35 + Math.random() * 0.6;
         this._playBubble();
       }
-    } else {
-      this._bubbleTimer = 0;
     }
   }
 
-  /**
-   * Play single footstep: short noise impulse + surface-specific filtering.
-   * Randomizes frequency and playback rate slightly per step to prevent mechanical repetition.
-   */
+  /** Play transient footstep crunch/thud for surface type. */
   _playFootstep(surfaceType) {
     if (!this.ctx) return;
+    const prof = FOOTSTEP_PROFILES[surfaceType] || FOOTSTEP_PROFILES.rock;
     const now = this.ctx.currentTime;
-    const profile = FOOTSTEP_PROFILES[surfaceType] || FOOTSTEP_PROFILES.rock;
 
-    // Noise impulse source: slice from white noise buffer
     const src = this.ctx.createBufferSource();
     src.buffer = this._whiteBuf;
-    src.loop = false;
-    src.playbackRate.value = 0.8 + Math.random() * 0.4; // Pitch variation for natural cadence
-
     const filter = this.ctx.createBiquadFilter();
-    filter.type = profile.filter;
-    filter.frequency.value = profile.freq + (Math.random() * 2 - 1) * profile.freqJitter;
-    filter.Q.value = profile.q;
+    filter.type = 'bandpass';
+    filter.frequency.value = prof.freq * (0.9 + Math.random() * 0.2);
+    filter.Q.value = prof.q;
 
-    const g = this.ctx.createGain();
-    const dur = profile.dur;
-    // Simplified ADSR: rapid attack + exponential decay
-    g.gain.setValueAtTime(0, now);
-    g.gain.linearRampToValueAtTime(profile.gain, now + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(prof.noiseGain * 2.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + prof.decay);
 
     src.connect(filter);
-    filter.connect(g);
-    g.connect(this._bus);
-
-    // Play slice from random offset in noise buffer with dur * 1.5 length
-    src.start(now, Math.random() * 1.5, dur * 1.5);
-    src.stop(now + dur * 1.5);
-  }
-
-  /**
-   * Play single bubble sound: upward sine wave frequency sweep + brief envelope.
-   * Simulates rising air bubble acoustics underwater.
-   */
-  /**
-   * Landing shock: lowpass filtered broadband noise with rapid decay envelope.
-   * Intensity scales with impact velocity; synchronized with cameraFeel.impulse.
-   */
-  playLandingImpact(strength = 0.5) {
-    if (!this.ctx || !this._enabled) return;
-    const ctx = this.ctx, now = ctx.currentTime;
-    const src = ctx.createBufferSource();
-    src.buffer = this._whiteBuf;
-    src.loop = false;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 180 + strength * 220;
-    filter.Q.value = 0.9;
-    const g = ctx.createGain();
-    const peak = Math.min(0.5, 0.12 + strength * 0.38);
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(peak, now + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
-    src.connect(filter); filter.connect(g); g.connect(this._bus);
+    filter.connect(gain);
+    gain.connect(this._bus);
     src.start(now);
-    src.stop(now + 0.36);
+    src.stop(now + prof.decay + 0.02);
+
+    const osc = this.ctx.createOscillator();
+    const tGain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(prof.thumpFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(24, now + 0.09);
+    tGain.gain.setValueAtTime(0.32, now);
+    tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+    osc.connect(tGain);
+    tGain.connect(this._bus);
+    osc.start(now);
+    osc.stop(now + 0.1);
   }
 
-  _playBubble() {
+  /** Play spacecraft/planetary jump warp whoosh on flyTo transitions. */
+  playFlyWhoosh(strength = 0.85) {
+    this.unlock();
     if (!this.ctx) return;
+    const s = Math.max(0.25, Math.min(1.2, strength));
+    const now = this.ctx.currentTime;
+
+    // Swept noise whoosh
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._pinkBuf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.6;
+    filter.frequency.setValueAtTime(160, now);
+    filter.frequency.exponentialRampToValueAtTime(1150, now + 0.24);
+    filter.frequency.exponentialRampToValueAtTime(180, now + 0.85);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.45 * s, now + 0.14);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this._bus);
+    src.start(now);
+    src.stop(now + 0.95);
+
+    // Rising sub-bass thrust transient
+    const osc = this.ctx.createOscillator();
+    const oGain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(65, now);
+    osc.frequency.exponentialRampToValueAtTime(175, now + 0.28);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.8);
+    oGain.gain.setValueAtTime(0.01, now);
+    oGain.gain.linearRampToValueAtTime(0.28 * s, now + 0.12);
+    oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.82);
+    osc.connect(oGain);
+    oGain.connect(this._bus);
+    osc.start(now);
+    osc.stop(now + 0.85);
+  }
+
+  /** Play clear feedback chime for Space Quiz answers and UI milestones. */
+  playQuizChime(correct = true) {
+    this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = correct ? [523.25, 659.25, 783.99] : [311.13, 246.94];
+    notes.forEach((freq, idx) => {
+      const t0 = now + idx * 0.085;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = correct ? 'triangle' : 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(correct ? 0.28 : 0.18, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + (correct ? 0.34 : 0.28));
+      osc.connect(gain);
+      gain.connect(this._bus);
+      osc.start(t0);
+      osc.stop(t0 + 0.36);
+    });
+  }
+
+  /** Play landing impact thud scaled by approach speed (0..1). */
+  playLandingImpact(strength = 0.5) {
+    this.unlock();
+    if (!this.ctx) return;
+    const s = Math.max(0.25, Math.min(1, strength));
     const now = this.ctx.currentTime;
 
     const osc = this.ctx.createOscillator();
+    const oGain = this.ctx.createGain();
     osc.type = 'sine';
-    const startFreq = 200 + Math.random() * 400;
-    const endFreq = startFreq + 200 + Math.random() * 300;
-    osc.frequency.setValueAtTime(startFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.08);
-
-    const g = this.ctx.createGain();
-    const peak = 0.035 + Math.random() * 0.035; // Subtle low volume
-    g.gain.setValueAtTime(0, now);
-    g.gain.linearRampToValueAtTime(peak, now + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-
-    osc.connect(g);
-    g.connect(this._bus);
+    osc.frequency.setValueAtTime(95 + 60 * s, now);
+    osc.frequency.exponentialRampToValueAtTime(24, now + 0.26);
+    oGain.gain.setValueAtTime(0.5 * s, now);
+    oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.connect(oGain);
+    oGain.connect(this._bus);
     osc.start(now);
-    osc.stop(now + 0.16);
+    osc.stop(now + 0.3);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._whiteBuf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 320 + 600 * s;
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.32 * s, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    src.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this._bus);
+    src.start(now);
+    src.stop(now + 0.18);
   }
 
-  /**
-   * Master audio switch. Lazily initializes AudioContext on first activation (must be user gesture).
-   * Resumes suspended audio context (mobile browser tabs auto-suspend audio).
-   */
-  setEnabled(on) {
-    this._enabled = !!on;
-    if (this._enabled) {
-      if (!this.ctx) this.init();
-      if (!this.ctx) return; // Web Audio unavailable
-      if (this.ctx.state === 'suspended') this.ctx.resume();
-    }
+  /** Play single underwater bubble bloop. */
+  _playBubble() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    const target = this._enabled ? this._volume : 0;
-    // 50ms smooth fade to prevent clicks/pops
-    this._master.gain.setTargetAtTime(target, now, 0.05);
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const f0 = 320 + Math.random() * 280;
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(f0 * 2.1, now + 0.1);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(gain);
+    gain.connect(this._bus);
+    osc.start(now);
+    osc.stop(now + 0.13);
   }
 
-  /** Stereo pan offset (-1 left ... +1 right). Enhances engine roll perception.
-   *  Silently falls back to mono if StereoPanner is unsupported. */
+  /** Audio is permanently active; keep enabled true and resume AudioContext. */
+  setEnabled(_on) {
+    this._enabled = true;
+    this._vacuumEnabled = true;
+    this.unlock();
+  }
+
+  /** Set stereo pan (-1..+1, clamped for roll audio feedback). */
   setPan(v) {
-    if (!this._stereo) return;
-    this._stereo.pan.setTargetAtTime(
-      Math.max(-1, Math.min(1, v)), this.ctx.currentTime, 0.08);
+    if (!this._panner || !this.ctx) return;
+    const clamped = Math.max(-1, Math.min(1, Number(v) || 0));
+    this._panner.pan.setTargetAtTime(clamped, this.ctx.currentTime, 0.06);
   }
 
-  /** Master volume 0-1 */
   setVolume(v) {
-    this._volume = Math.max(0, Math.min(1, v));
-    if (this.ctx && this._enabled) {
+    this._volume = Math.max(0.2, Math.min(1.5, v));
+    if (this._master && this.ctx) {
       this._master.gain.setTargetAtTime(this._volume, this.ctx.currentTime, 0.05);
     }
   }
 
-  /**
-   * Independent cosmic radio hiss toggle.
-   * Remains off by default even when audio is enabled, allowing users
-   * to opt into ambient space hiss if desired.
-   */
-  setVacuum(on) {
-    this._vacuumEnabled = !!on;
+  setVacuum(_on) {
+    this._vacuumEnabled = true;
   }
 
-  /** Toggle master audio switch, returns new state */
+  /** Keep audio permanently active (never mutes). */
   toggle() {
-    this.setEnabled(!this._enabled);
-    return this._enabled;
+    this.unlock();
+    return true;
   }
 }

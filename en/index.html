@@ -181,6 +181,10 @@
       <button id="btn-scale-earth" class="cosmic-nav-btn active" type="button" title="Explore Earth and the Moon">
         <span class="icon">🌍</span> <span class="label">Earth & Moon</span>
       </button>
+      <span class="cosmic-arrow" aria-hidden="true">·</span>
+      <button id="btn-space-quiz" class="cosmic-nav-btn" type="button" title="Take the interactive Student Space Quiz">
+        <span class="icon">🧠</span> <span class="label">Space Quiz</span>
+      </button>
     </div>
     <div id="earth-map-bar" class="earth-map-bar" role="toolbar" aria-label="Earth Map Layers">
       <button class="map-view-btn active" data-map-mode="auto" type="button" title="Automatic NASA Space afar, Hybrid Map when zoomed in">✨ Auto</button>
@@ -257,7 +261,10 @@
       <div class="start-fact-bar">
         <span class="fact-tag">✨ Space Fact</span>
         <span id="start-fact-text">Loading cosmic discovery...</span>
-        <button id="start-fact-next" type="button" title="Next space discovery">Next →</button>
+        <div class="start-fact-actions">
+          <button id="start-fact-next" type="button" title="Next space discovery">Next →</button>
+          <button id="start-quiz-btn" type="button" title="Launch interactive Student Space Quiz">🧠 Space Quiz</button>
+        </div>
       </div>
 
       <p class="hint">🖱️ Drag, scroll, or use WASD/Arrows to move in the background cosmos · Click any orbiting planet to launch</p>

@@ -479,11 +479,6 @@ export class TouchControls {
       flyBtn.addEventListener('click', () => { this.cb.switchToFly?.(); });
       el.appendChild(flyBtn);
 
-      // Audio toggle (mobile alternative to keyboard M key)
-      const audioBtn = this._btn(t('tc.audio'), 'tc-audio-btn', 'tc-action-btn');
-      audioBtn.addEventListener('click', () => { this.cb.toggleAudio?.(); });
-      el.appendChild(audioBtn);
-
     } else if (mode === 'walk') {
       // Return to orbit
       const backBtn = this._btn(t('tc.orbit'), 'tc-back-btn', 'tc-action-btn primary');
