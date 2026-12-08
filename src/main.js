@@ -765,7 +765,7 @@ async function init() {
 
       const btnQuiz = document.createElement('button');
       btnQuiz.className = 'dir-item';
-      btnQuiz.innerHTML = `🧠 Student Space Quiz <span>(12 Qs)</span>`;
+      btnQuiz.innerHTML = `🧠 Student Space Quiz <span>(25 Qs)</span>`;
       btnQuiz.addEventListener('click', () => { spaceQuizUI?.open?.(); });
       det.appendChild(btnQuiz);
 

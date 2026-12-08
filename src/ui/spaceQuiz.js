@@ -1,10 +1,11 @@
 // Interactive Student Space Quiz
-// 12 verified NASA / ISRO / Solar System / Milky Way questions for students & classrooms.
-// Integrates with Web Audio feedback chimes and 3D flyTo() exploration links.
+// 25 verified NASA / ISRO / Solar System / Milky Way questions for students & classrooms.
+// Integrates with Web Audio feedback chimes, topic filters, and 3D flyTo() exploration links.
 
 const QUIZ_QUESTIONS = [
   {
     id: 'q-milkyway-location',
+    topic: 'cosmos',
     category: '🌌 Milky Way Galaxy',
     question: 'Where inside the Milky Way Galaxy is our entire Solar System located?',
     options: [
@@ -19,6 +20,7 @@ const QUIZ_QUESTIONS = [
   },
   {
     id: 'q-sun-mass',
+    topic: 'cosmos',
     category: '☀️ The Sun',
     question: 'About what percentage of the entire Solar System’s mass is held by the Sun alone?',
     options: ['50.0%', '75.4%', '99.86%', '12.5%'],
@@ -28,6 +30,7 @@ const QUIZ_QUESTIONS = [
   },
   {
     id: 'q-hottest-planet',
+    topic: 'planets',
     category: '🪐 Planets',
     question: 'Which planet is the hottest in the Solar System (~465 °C surface temperature)?',
     options: ['Mercury', 'Venus', 'Mars', 'Jupiter'],
@@ -37,6 +40,7 @@ const QUIZ_QUESTIONS = [
   },
   {
     id: 'q-chandrayaan3',
+    topic: 'missions',
     category: '🇮🇳 ISRO & Moon',
     question: 'Where did India’s Chandrayaan-3 Vikram lander touch down in August 2023?',
     options: [
@@ -51,6 +55,7 @@ const QUIZ_QUESTIONS = [
   },
   {
     id: 'q-olympus-mons',
+    topic: 'planets',
     category: '🔴 Mars & Terrain',
     question: 'Which planet hosts Olympus Mons, the tallest volcano in the Solar System (~21.9 km high)?',
     options: ['Venus', 'Earth', 'Mars', 'Io'],
@@ -60,6 +65,7 @@ const QUIZ_QUESTIONS = [
   },
   {
     id: 'q-asteroid-belt',
+    topic: 'cosmos',
     category: '🪨 Small Bodies',
     question: 'Between which two planets does the Main Asteroid Belt (2.1–3.4 AU) lie?',
     options: [
@@ -74,6 +80,7 @@ const QUIZ_QUESTIONS = [
   },
   {
     id: 'q-largest-moon',
+    topic: 'planets',
     category: '🌕 Moons',
     question: 'Which moon is the largest in the entire Solar System — bigger than the planet Mercury?',
     options: ['Earth’s Moon', 'Titan (Saturn)', 'Europa (Jupiter)', 'Ganymede (Jupiter)'],
@@ -83,6 +90,7 @@ const QUIZ_QUESTIONS = [
   },
   {
     id: 'q-saturn-rings',
+    topic: 'planets',
     category: '🪐 Saturn System',
     question: 'What are Saturn’s iconic main rings mostly made of?',
     options: [
@@ -97,6 +105,7 @@ const QUIZ_QUESTIONS = [
   },
   {
     id: 'q-moon-subsurface-ocean',
+    topic: 'planets',
     category: '🌊 Ocean Worlds',
     question: 'Which icy moon of Saturn sprays active water-ice geysers into space from a subsurface ocean?',
     options: ['Enceladus', 'Phobos', 'Charon', 'Triton'],
@@ -106,6 +115,7 @@ const QUIZ_QUESTIONS = [
   },
   {
     id: 'q-kuiper-belt',
+    topic: 'cosmos',
     category: '❄️ Outer Solar System',
     question: 'What vast icy region beyond Neptune (30–50 AU) is home to Pluto, Eris, and Arrokoth?',
     options: [
@@ -120,6 +130,7 @@ const QUIZ_QUESTIONS = [
   },
   {
     id: 'q-oort-cloud',
+    topic: 'cosmos',
     category: '☄️ Far Frontiers',
     question: 'What is the spherical shell of icy bodies surrounding our Solar System out to ~100,000 AU?',
     options: [
@@ -134,6 +145,7 @@ const QUIZ_QUESTIONS = [
   },
   {
     id: 'q-light-time',
+    topic: 'cosmos',
     category: '🛰️ Earth & Light',
     question: 'How long does sunlight take to travel the 149.6 million km (1 AU) from the Sun to Earth?',
     options: [
@@ -146,6 +158,198 @@ const QUIZ_QUESTIONS = [
     targetId: 'earth',
     explanation: 'Light travels at 299,792 km/s, covering 1 AU in ~8 minutes 20 seconds (by comparison, moonlight takes 1.28 seconds and sunlight to Pluto takes over 5 hours).',
   },
+  {
+    id: 'q-jupiter-grs',
+    topic: 'planets',
+    category: '🟠 Gas Giants',
+    question: 'What is Jupiter’s Great Red Spot, visible for over 300 years?',
+    options: [
+      'A giant solid iron mountain peak',
+      'A colossal anticyclonic storm larger than Earth',
+      'An active supervolcano on a rocky core',
+      'Shadow cast continuously by Ganymede',
+    ],
+    answer: 1,
+    targetId: 'jupiter',
+    explanation: 'Jupiter’s Great Red Spot is a towering high-pressure storm with 430+ km/h winds rotating counterclockwise across an area wider than our entire planet Earth.',
+  },
+  {
+    id: 'q-io-volcanoes',
+    topic: 'planets',
+    category: '🌋 Moons',
+    question: 'Why is Jupiter’s moon Io the most volcanically active body in the Solar System?',
+    options: [
+      'Intense tidal heating caused by Jupiter’s gravity and orbital resonances with Europa & Ganymede',
+      'Thick greenhouse gases burning surface methane oceans',
+      'Frequent comet collisions every hour',
+      'Solar flares hitting its equator directly',
+    ],
+    answer: 0,
+    targetId: 'io',
+    explanation: 'Io is stretched and squeezed continuously by Jupiter’s immense tidal pull (called tidal flexing), melting silicate rock inside into hundreds of active sulfur volcanoes.',
+  },
+  {
+    id: 'q-titan-lakes',
+    topic: 'planets',
+    category: '🌫️ Moons & Atmospheres',
+    question: 'Titan, Saturn’s largest moon, has real rain, rivers, and lakes made of which substance?',
+    options: [
+      'Liquid water at +25 °C',
+      'Liquid methane and ethane at −179 °C',
+      'Molten sulfuric acid',
+      'Liquid metallic hydrogen',
+    ],
+    answer: 1,
+    targetId: 'titan',
+    explanation: 'At −179 °C under a 1.5-bar nitrogen haze, methane behaves like water on Earth—forming clouds, rainfall, river valleys, and hydrocarbon seas like Kraken Mare.',
+  },
+  {
+    id: 'q-uranus-tilt',
+    topic: 'planets',
+    category: '🔵 Ice Giants',
+    question: 'What makes Uranus’s spin and seasons completely unique among the eight major planets?',
+    options: [
+      'It does not rotate at all',
+      'It is tilted ~98° on its side, rolling around the Sun',
+      'It completes one orbit in just 12 hours',
+      'Its rings are made of solid diamond blocks',
+    ],
+    answer: 1,
+    targetId: 'uranus',
+    explanation: 'With an extreme ~98° axial tilt (likely from a giant protoplanetary impact), Uranus’s poles face the Sun continuously for 42 years of summer followed by 42 years of winter darkness.',
+  },
+  {
+    id: 'q-voyager-1',
+    topic: 'missions',
+    category: '🛸 Deep Space Probes',
+    question: 'Which human-made spacecraft crossed the Heliopause and is currently farthest from Earth?',
+    options: ['New Horizons', 'Voyager 1', 'Apollo 11 CSM', 'Hubble Space Telescope'],
+    answer: 1,
+    targetId: 'voyager1',
+    explanation: 'Launched in 1977, NASA’s Voyager 1 crossed the Heliopause in 2012 at ~121 AU and now flies through interstellar space well past 160 AU, carrying the Golden Record.',
+  },
+  {
+    id: 'q-apollo-11-lrrr',
+    topic: 'missions',
+    category: '🌕 Lunar History',
+    question: 'Which Apollo 11 science instrument left on the Moon in 1969 still reflects laser beams from Earth today without electricity?',
+    options: [
+      'Laser Ranging Retroreflector (LRRR)',
+      'Voyager Golden Record',
+      'ChaSTE Thermal Probe',
+      'Hubble Fine Guidance Camera',
+    ],
+    answer: 0,
+    targetId: 'apollo11',
+    explanation: 'The 100-corner-cube quartz retroreflector bounces lasers straight back to Earth observatories, proving the Moon drifts ~3.8 cm farther away from Earth every year.',
+  },
+  {
+    id: 'q-geo-orbit',
+    topic: 'missions',
+    category: '🛰️ Earth Satellites',
+    question: 'At what altitude do Geostationary weather & communication satellites hover above Earth’s equator?',
+    options: ['415 km (same as ISS)', '35,786 km', '384,400 km (Moon’s distance)', '1,500,000 km (Sun–Earth L1)'],
+    answer: 1,
+    targetId: 'satellites',
+    explanation: 'At 35,786 km above the equator (the Clarke Belt), a satellite’s orbital period equals Earth’s 23h 56m sidereal rotation so it remains stationary over one spot on Earth.',
+  },
+  {
+    id: 'q-iss-speed',
+    topic: 'missions',
+    category: '🛰️ Low Earth Orbit',
+    question: 'About how fast does the International Space Station (ISS) travel to stay in orbit at ~415 km altitude?',
+    options: [
+      '7.66 km/s (~27,600 km/h — 16 sunrises per day)',
+      '340 m/s (speed of sound)',
+      '100 km/h',
+      '299,792 km/s (speed of light)',
+    ],
+    answer: 0,
+    targetId: 'iss',
+    explanation: 'Astronauts onboard the ISS orbit Earth every ~92 minutes at ~27,600 km/h, witnessing 16 sunrises and sunsets every 24 hours.',
+  },
+  {
+    id: 'q-aditya-l1',
+    topic: 'missions',
+    category: '🇮🇳 ISRO Missions',
+    question: 'Where is India’s Aditya-L1 solar observatory positioned to continuously monitor the Sun without eclipses?',
+    options: [
+      'In a halo orbit around the Sun–Earth L1 Lagrange point (~1.5 million km from Earth)',
+      'On the dark side of the Moon',
+      'Surface of Mercury',
+      'Geostationary orbit over New Delhi',
+    ],
+    answer: 0,
+    targetId: 'sun',
+    explanation: 'The L1 Lagrange point 1.5 million km toward the Sun offers an uninterrupted 24/7 view of the solar corona, solar wind, and coronal mass ejections before they reach Earth.',
+  },
+  {
+    id: 'q-16-psyche',
+    topic: 'missions',
+    category: '🪨 Asteroid Exploration',
+    question: 'What makes asteroid 16 Psyche—visited by NASA’s Psyche mission—extraordinary compared to typical rocky asteroids?',
+    options: [
+      'It is rich in exposed iron-nickel metal, possibly a remnant planetary core',
+      'It is covered in active liquid water oceans',
+      'It orbits backwards inside Venus’s atmosphere',
+      'It glows brighter than the Sun',
+    ],
+    answer: 0,
+    targetId: 'psyche',
+    explanation: '16 Psyche (~220 km wide) in the Main Asteroid Belt exhibits high radar reflectivity and metal content, offering a window into how metallic planetary cores form.',
+  },
+  {
+    id: 'q-jupiter-trojans',
+    topic: 'cosmos',
+    category: '☄️ Orbital Resonance',
+    question: 'Where do the Jupiter Trojan asteroids studied by NASA’s Lucy mission cluster?',
+    options: [
+      '60° ahead of (L4) and 60° behind (L5) Jupiter along its own orbit',
+      'Inside Earth’s Van Allen radiation belts',
+      'Between Mercury and the Sun',
+      'Only inside Saturn’s F-ring',
+    ],
+    answer: 0,
+    targetId: 'jupitertrojans',
+    explanation: 'Gravitational balance at the Sun–Jupiter L4 (Greek Camp) and L5 (Trojan Camp) Lagrange points traps thousands of dark primitive asteroids right along Jupiter’s orbital path.',
+  },
+  {
+    id: 'q-mars-blue-sunset',
+    topic: 'planets',
+    category: '🔴 Atmospheric Optics',
+    question: 'What color are sunsets on Mars near the Sun’s disk, and why?',
+    options: [
+      'Cool blue, because fine Martian dust scatters blue light forward toward the observer',
+      'Bright neon green from oxygen auroras',
+      'Pitch black with zero glow',
+      'Deep violet from sulfur rain',
+    ],
+    answer: 0,
+    targetId: 'mars',
+    explanation: 'While Martian skies look butterscotch/peach by day, micron-sized dust scatters blue light in a tight forward cone—making twilight around the setting Sun glow distinctly blue!',
+  },
+  {
+    id: 'q-sagittarius-a',
+    topic: 'cosmos',
+    category: '🌌 Galactic Center',
+    question: 'What lies at the dynamic center of our Milky Way Galaxy (~26,000 light-years away)?',
+    options: [
+      'Sagittarius A*, a supermassive black hole ~4 million times the mass of our Sun',
+      'The planet Neptune',
+      'Earth’s Moon',
+      'A solid crystal sphere of ice',
+    ],
+    answer: 0,
+    targetId: 'milkyway',
+    explanation: 'Directly imaged by the Event Horizon Telescope, Sagittarius A* anchors the Milky Way’s central gravitational well around which hundreds of billions of stars orbit.',
+  },
+];
+
+const QUIZ_TOPICS = [
+  { id: 'all', label: '✨ All Topics' },
+  { id: 'planets', label: '🪐 Planets & Moons' },
+  { id: 'missions', label: '🇮🇳🛰️ ISRO & NASA Missions' },
+  { id: 'cosmos', label: '🌌 Deep Space & Physics' },
 ];
 
 export function setupSpaceQuizUI({ flyTo, select, audioEngine }) {
@@ -362,6 +566,27 @@ export function setupSpaceQuizUI({ flyTo, select, audioEngine }) {
       border-bottom: 1px solid rgba(148, 163, 184, 0.12);
     }
     .sw-quiz-review-item:last-child { border-bottom: none; }
+    .sw-quiz-topics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .sw-quiz-topic-btn {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(15, 23, 42, 0.72);
+      color: #cbd5e1;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .sw-quiz-topic-btn.active {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: #38bdf8;
+      color: #f8fafc;
+    }
   `;
   document.head.appendChild(styleEl);
 
@@ -382,22 +607,38 @@ export function setupSpaceQuizUI({ flyTo, select, audioEngine }) {
   let streak = 0;
   let answered = false;
   let history = [];
+  let activeTopic = 'all';
+  let activeQuestions = [...QUIZ_QUESTIONS];
+
+  function rebuildDeck(shuffle = false) {
+    const base = activeTopic === 'all'
+      ? [...QUIZ_QUESTIONS]
+      : QUIZ_QUESTIONS.filter((q) => q.topic === activeTopic);
+    if (shuffle) {
+      for (let i = base.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [base[i], base[j]] = [base[j], base[i]];
+      }
+    }
+    activeQuestions = base;
+  }
 
   function close() {
     overlay.classList.remove('open');
   }
 
-  function reset() {
+  function reset(shuffle = false) {
     idx = 0;
     score = 0;
     streak = 0;
     answered = false;
     history = [];
+    rebuildDeck(shuffle);
   }
 
   function open() {
     audioEngine?.unlock?.();
-    if (idx >= QUIZ_QUESTIONS.length) reset();
+    if (idx >= activeQuestions.length) reset();
     overlay.classList.add('open');
     renderQuestion();
   }
@@ -405,7 +646,7 @@ export function setupSpaceQuizUI({ flyTo, select, audioEngine }) {
   function pickAnswer(optIdx) {
     if (answered) return;
     answered = true;
-    const q = QUIZ_QUESTIONS[idx];
+    const q = activeQuestions[idx];
     const isCorrect = optIdx === q.answer;
     if (isCorrect) {
       score++;
@@ -439,14 +680,14 @@ export function setupSpaceQuizUI({ flyTo, select, audioEngine }) {
     const scoreBadge = card.querySelector('#quiz-score-badge');
     if (scoreBadge) scoreBadge.textContent = `Score: ${score}`;
     const fillEl = card.querySelector('.sw-quiz-progress-fill');
-    if (fillEl) fillEl.style.width = `${Math.round(((idx + 1) / QUIZ_QUESTIONS.length) * 100)}%`;
+    if (fillEl) fillEl.style.width = `${Math.round(((idx + 1) / activeQuestions.length) * 100)}%`;
 
     const nextBtn = card.querySelector('#quiz-next-btn');
     if (nextBtn) nextBtn.style.display = 'inline-flex';
   }
 
   function renderSummary() {
-    const total = QUIZ_QUESTIONS.length;
+    const total = activeQuestions.length;
     const pct = Math.round((score / total) * 100);
     const rank = pct >= 90
       ? '🌌 Cosmic Astrophysicist'
@@ -518,13 +759,13 @@ export function setupSpaceQuizUI({ flyTo, select, audioEngine }) {
   }
 
   function renderQuestion() {
-    if (idx >= QUIZ_QUESTIONS.length) {
+    if (idx >= activeQuestions.length) {
       renderSummary();
       return;
     }
     answered = false;
-    const q = QUIZ_QUESTIONS[idx];
-    const total = QUIZ_QUESTIONS.length;
+    const q = activeQuestions[idx];
+    const total = activeQuestions.length;
     const pct = Math.round(((idx) / total) * 100);
 
     card.innerHTML = '';
@@ -571,6 +812,32 @@ export function setupSpaceQuizUI({ flyTo, select, audioEngine }) {
     head.appendChild(title);
     head.appendChild(rightBox);
     card.appendChild(head);
+
+    const topicsRow = document.createElement('div');
+    topicsRow.className = 'sw-quiz-topics';
+    for (const tp of QUIZ_TOPICS) {
+      const tb = document.createElement('button');
+      tb.type = 'button';
+      tb.className = 'sw-quiz-topic-btn' + (activeTopic === tp.id ? ' active' : '');
+      const cnt = tp.id === 'all' ? QUIZ_QUESTIONS.length : QUIZ_QUESTIONS.filter((item) => item.topic === tp.id).length;
+      tb.textContent = `${tp.label} (${cnt})`;
+      tb.addEventListener('click', () => {
+        activeTopic = tp.id;
+        reset(false);
+        renderQuestion();
+      });
+      topicsRow.appendChild(tb);
+    }
+    const shufBtn = document.createElement('button');
+    shufBtn.type = 'button';
+    shufBtn.className = 'sw-quiz-topic-btn';
+    shufBtn.textContent = '🔀 Shuffle';
+    shufBtn.addEventListener('click', () => {
+      reset(true);
+      renderQuestion();
+    });
+    topicsRow.appendChild(shufBtn);
+    card.appendChild(topicsRow);
 
     const track = document.createElement('div');
     track.className = 'sw-quiz-progress-track';
@@ -691,6 +958,6 @@ export function setupSpaceQuizUI({ flyTo, select, audioEngine }) {
     close,
     isOpen: () => overlay.classList.contains('open'),
     get score() { return score; },
-    get total() { return QUIZ_QUESTIONS.length; },
+    get total() { return activeQuestions.length; },
   };
 }
