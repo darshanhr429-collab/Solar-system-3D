@@ -65,6 +65,7 @@ import { bootstrapRenderer } from './engine/rendererBootstrap.js';
 import { createEarthMapOverlay } from './scene/earthMapOverlay.js';
 import { initStartPortal } from './ui/startPortal.js';
 import { setupSpaceQuizUI } from './ui/spaceQuiz.js';
+import { setupSolarTalkUI } from './ui/solarTalk.js';
 
 const renderBoot = await bootstrapRenderer({
   canvas: document.getElementById('app'), create: options => new THREE.WebGLRenderer(options),
@@ -252,7 +253,7 @@ const LABEL_CLICK_WINDOW = 250;
 
 // （#3-#55 ）
 let audioEngine, compass, scaleRef, bookmarks, tourSystem, narrator, teacherToolkit, eclipseSystem, webxr;
-let apolloLandmarks, roverSites, earthSatellites, earthMapOverlay, earthMapBar, indiaDevBadge, nasaNewsUI, userGuideUI, spaceQuizUI;
+let apolloLandmarks, roverSites, earthSatellites, earthMapOverlay, earthMapBar, indiaDevBadge, nasaNewsUI, userGuideUI, spaceQuizUI, solarTalkUI;
 let earthMapState = { mode: 'auto', effectiveLayer: 'space', active: false, alpha: 0, zoomZ: 0, latDeg: 0, lonDeg: 0, altKm: 20000 };
 
 init();
@@ -698,6 +699,42 @@ async function init() {
       spaceQuizUI?.open?.();
     });
   } catch (e) { console.error('[Space Quiz UI]', e); }
+  try {
+    solarTalkUI = setupSolarTalkUI({
+      flyTo: (id) => flyTo(id),
+      select: (id) => select(id),
+      switchToFly,
+      switchToOrbit,
+      getMode: () => appMode,
+      orbitCam,
+      orbitEnv,
+      simClock,
+      hud,
+      builder,
+      registry,
+      earthMapOverlay,
+      earthSatellites,
+      labels,
+      compass,
+      scaleRef,
+      audioEngine,
+      tourSystem,
+      spaceQuizUI,
+      nasaNewsUI,
+      userGuideUI,
+      nasaEyesViewerUI,
+      getOrbitLines: () => orbitLinesOn,
+      setOrbitLines: (v) => { orbitLinesOn = !!v; },
+      getTnoOrbits: () => tnoOrbitsOn,
+      setTnoOrbits: (v) => { tnoOrbitsOn = !!v; },
+      getCinematic: () => cinematic,
+      setCinematic: (v) => setCinematic(!!v),
+      onDismissStart: () => {
+        startPortal?.stop?.();
+        hud?.hideStart?.();
+      },
+    });
+  } catch (e) { console.error('[Solar Talk AI]', e); }
 
   // Space Missions & Educational Tools inside Directory Drawer
   try {
@@ -731,6 +768,12 @@ async function init() {
       btnQuiz.innerHTML = `🧠 Student Space Quiz <span>(12 Qs)</span>`;
       btnQuiz.addEventListener('click', () => { spaceQuizUI?.open?.(); });
       det.appendChild(btnQuiz);
+
+      const btnTalk = document.createElement('button');
+      btnTalk.className = 'dir-item';
+      btnTalk.innerHTML = `☀️ Solar Talk AI <span>(Copilot)</span>`;
+      btnTalk.addEventListener('click', () => { solarTalkUI?.open?.(); });
+      det.appendChild(btnTalk);
 
       const linkGit = document.createElement('a');
       linkGit.className = 'dir-item';
@@ -800,7 +843,7 @@ async function init() {
     }
   } catch { /* Non-browser location environment */ }
 
-  window.__game = { get __nearest() { return nearestCache; }, ship, simClock, overlayScene, overlayCam, cockpit, shipModel, select, flyTo, orbitCam, orbitEnv, builder, registry, input, terrainMgr, camera, getMode: () => appMode, setOrbitLinesVisible: (v) => { orbitLinesOn = v; }, audioEngine, compass, scaleRef, bookmarks, tourSystem, narrator, teacherToolkit, eclipseSystem, webxr, smallBodies, quality: QUALITY, ephemerisLoader, renderer, composer, apolloLandmarks, roverSites, earthSatellites, earthMapOverlay, nasaNewsUI, userGuideUI, spaceQuizUI, sky, labels, tnoScene, comets, oortCloud, milkyWay };
+  window.__game = { get __nearest() { return nearestCache; }, ship, simClock, overlayScene, overlayCam, cockpit, shipModel, select, flyTo, orbitCam, orbitEnv, builder, registry, input, terrainMgr, camera, getMode: () => appMode, setOrbitLinesVisible: (v) => { orbitLinesOn = v; }, audioEngine, compass, scaleRef, bookmarks, tourSystem, narrator, teacherToolkit, eclipseSystem, webxr, smallBodies, quality: QUALITY, ephemerisLoader, renderer, composer, apolloLandmarks, roverSites, earthSatellites, earthMapOverlay, nasaNewsUI, userGuideUI, spaceQuizUI, solarTalkUI, sky, labels, tnoScene, comets, oortCloud, milkyWay };
   renderer.setAnimationLoop(loop);
 
   // ── ：// ──
